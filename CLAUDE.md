@@ -4,8 +4,9 @@ Plan-first execution engine for Claude Code: plan with /cp, build in parallel wi
 
 ## Version
 
-- Current: **v3.55.1**
-- Updated: 2026-11-08
+- Current: **v3.56.0**
+- Updated: 2026-11-17
+- v3.56.0 feat: **`/cp`·`/cc` 가 처음부터 짜기 전에 있는 라이브러리·모듈을 먼저 찾아 쓴다** — `/cp` P0.7 「가져다 쓸 것 찾기」(조사 3축 뒤 · 🛠 어떻게 전 — 레포 안 모듈 → 표준 → 설치된 의존성 → 새 패키지 → 직접 작성(사유), 외부 패키지는 context7) · 계약 섹션 `## 📦 쓸 라이브러리·모듈`(결정 블록 · 승인 보고 📦 줄 · 핸드오프 `[LIBRARIES]`) · 게이트가 2026-11-18 이후 신규·개선 계획서에 필수(제목만 있는 빈 섹션도 빠진 것, 이전은 경고) · `/cc` 1.3b 배정 · 정찰 ④ · Worker 「📦 가져다 쓸 것」 칸과 보고 줄 · Supervisor 「재사용 감사」(보고를 실제 코드의 import·호출과 대조, 이유 없는 직접 작성은 점수와 무관하게 불합격). 대표 지시 *"굳이 처음부터 개발하지 않아도 되는걸 다 처음부터 짜고 앉아 있어"*(2026-11-17). 테스트 `lib/plan-coverage.test.js` 105/105.
 - Source of truth: `.claude-plugin/plugin.json`
 - v3.55.1 fix: **중복 등록(user · local) 근본 원인** — `upgrade.py` 가 레지스트리만 지우고 `<폴더>/.claude/settings.local.json` 의 `enabledPlugins["lens@CreetaCorp"]` 를 남겨, 그 폴더의 다음 세션이 local 등록을 다시 만들었다. 이제 그 줄도 백업 후 지운다(project 범위는 안 건드림). 테스트 `scripts/upgrade.test.py` 6/6.
 - v3.55.0 feat: **`/cd` 가 언제나 정리한다** — 계획서 0건이어도 마지막 정리를 돌리고(워크스페이스 루트면 `prune_branches.py --finish --repo-root`), base 밖 통합 가지(`live-theme` 등)에 병합된 작업 가지도 `merged_elsewhere` 로 지우며(lease = 그 통합 가지 tip), 등록 풀린 `<레포>-*` 빈 폴더도 지운다. 대표 지시 *"cd를 하면 확실하게 정리를 하게 만들어"*(2026-11-08). 테스트 `scripts/prune_finish.test.py` 35/35.
