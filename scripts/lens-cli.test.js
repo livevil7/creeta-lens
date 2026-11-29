@@ -4,7 +4,7 @@
  *
  * Pinned: `plan scan <dir>` takes a directory (plan() used to read a file
  * before dispatching, so a directory was a usage error), every v3.53 option is
- * parsed, and `cd inspect` / `control` reach their libs.
+ * parsed, and `cd inspect` / `control` / `sprint` reach their libs.
  *
  * Run: node scripts/lens-cli.test.js  → exit 0 iff all pass.
  */
@@ -141,6 +141,46 @@ test('control on|status|heartbeat|off → control-mode (LENS_CONTROL_FILE)', (ro
   assert.strictEqual(cli(['control', 'off', '--session', 'ctl-1'], env).code, 0);
   assert.strictEqual(cli(['control', 'status'], env).json.control, null);
   assert.strictEqual(cli(['control', 'nope'], env).code, 2);
+});
+
+test('sprint start|join|status|heartbeat|end — control on/off 가 같이 된다', (root) => {
+  const env = { LENS_CONTROL_FILE: path.join(root, 'control.json'), LENS_SPRINT_FILE: path.join(root, 'sprint.json') };
+  const prompt = path.join(root, 'check.txt');
+  fs.writeFileSync(prompt, '보드 <보드> 확인\n');
+  const rules = path.join(root, 'rules.json');
+  fs.writeFileSync(rules, JSON.stringify({ worker: ['내 규칙'] }));
+  let r = cli(['sprint', 'start', '--session', 'ctl-1', '--name', '관제', '--board', 'https://notion.so/b', '--every', '5',
+    '--lanes', '아트,전투', '--prompt-file', prompt, '--rules-file', rules, '--guide', '설명서'], env);
+  assert.strictEqual(r.code, 0, r.out);
+  assert.strictEqual(r.json.cron.schedule, '*/5 * * * *');
+  assert.match(r.json.cron.prompt, /보드 https:\/\/notion\.so\/b 확인/);
+  assert.strictEqual(cli(['control', 'status'], env).json.control.sessionId, 'ctl-1', 'start → control on');
+
+  r = cli(['sprint', 'join', '아트', '--session', 'w-1', '--name', '세션 1', '--work', '그림'], env);
+  assert.strictEqual(r.code, 0, r.out);
+  r = cli(['sprint', 'join', '아트', '--session', 'w-1b'], env);
+  assert.strictEqual(r.json.replaced, 'w-1');
+  assert.deepStrictEqual(cli(['control', 'status'], env).json.control.participants, ['w-1b']);
+
+  r = cli(['sprint', 'status', '--session', 'w-1b'], env);
+  assert.strictEqual(r.json.role, 'worker');
+  assert.match(r.json.block, /분야 아트/);
+  assert.match(r.json.block, /내 규칙/);
+  assert.strictEqual(cli(['sprint', 'status', '--session', 'nobody'], env).json.block, '');
+
+  assert.strictEqual(cli(['sprint', 'heartbeat', '--session', 'w-1b'], env).code, 1, '관제만 heartbeat');
+  assert.strictEqual(cli(['sprint', 'heartbeat', '--session', 'ctl-1'], env).code, 0);
+  assert.strictEqual(cli(['sprint', 'end', '--session', 'w-1b'], env).code, 1, '소유 관제만 end');
+  r = cli(['sprint', 'end', '--session', 'ctl-1', '--done', '3'], env);
+  assert.strictEqual(r.code, 0, r.out);
+  assert.strictEqual(r.json.record.done, 3);
+  assert.strictEqual(cli(['control', 'status'], env).json.control, null, 'end → control off');
+  assert.strictEqual(cli(['sprint', 'status'], env).json.sprint, null);
+
+  assert.strictEqual(cli(['sprint', 'start', '--session', 'c', '--name', 'n', '--every', '0'], env).code, 1);
+  assert.strictEqual(cli(['sprint', 'start', '--session', 'c', '--name', 'n', '--prompt-file', path.join(root, 'none.txt')], env).code, 2);
+  assert.strictEqual(cli(['sprint', 'join', '--session', 'w'], env).code, 2, '분야 없음 = usage');
+  assert.strictEqual(cli(['sprint', 'nope'], env).code, 2);
 });
 
 console.log(`\n  passed ${passed}, failed ${failed}\n`);

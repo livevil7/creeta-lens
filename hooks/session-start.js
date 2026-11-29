@@ -19,6 +19,7 @@ const { initSession, loadDashboard, saveDashboard, getDashboardPath } = require(
 const { formatPlanSummary, ensurePlansDir } = require(path.join(PLUGIN_ROOT, 'lib', 'plan-manager'));
 const { formatAuditNudge } = require(path.join(PLUGIN_ROOT, 'lib', 'capability-audit'));
 const { readScanCache } = require(path.join(PLUGIN_ROOT, 'lib', 'plan-scan'));
+const sprintMode = require(path.join(PLUGIN_ROOT, 'lib', 'sprint-mode'));
 
 // Load config
 const config = safeReadJson(path.join(PLUGIN_ROOT, 'lens.config.json'), {}) || {};
@@ -30,7 +31,7 @@ function main() {
     // stdin is a one-shot stream: readJsonInput() consumes it, so the second
     // caller gets {} and its source check silently passes. Read once, pass down.
     const hookInput = readJsonInput() || {};
-    store.bind(hookInput);
+    const { sessionId } = store.bind(hookInput);
     const source = hookInput.source;
     const newConversation = NEW_CONVERSATION_SOURCES.has(source);
     const projectRoot = resolveProjectRoot({ cwd: typeof hookInput.cwd === 'string' ? hookInput.cwd : undefined });
@@ -103,8 +104,16 @@ function main() {
     // 3b. /crv capability-audit staleness nudge — Lens repo only, NO network.
     const auditNudge = formatAuditNudge({ root: projectRoot, config });
 
+    // 3c. /cm sprint role block — every source (startup · resume · clear · compact · fork):
+    //     a compaction or a restart is exactly when the role, the lane table and the
+    //     periodic check were lost (v3.57). '' unless this session is in the sprint.
+    const sprintBlock = formatSprintBlock(sessionId);
+    // The user sees one line on a new conversation (banner rule: nothing re-printed on compact).
+    const sprintLine = !newConversation || !sprintBlock ? ''
+      : sprintBlock.startsWith('## ') ? `[${sprintBlock.split('\n')[0].slice(3)}]` : sprintBlock;
+
     // 4. Build additional context
-    const additionalContext = languageLine(source) + (stalledLine ? `${stalledLine}\n\n` : '') + buildAdditionalContext({
+    const additionalContext = languageLine(source) + (stalledLine ? `${stalledLine}\n\n` : '') + (sprintBlock ? `${sprintBlock}\n\n` : '') + buildAdditionalContext({
       memorySummary,
       planSummary,
       auditNudge,
@@ -113,7 +122,7 @@ function main() {
     // 6. Output response
     const response = {
       ...(newConversation
-        ? { systemMessage: `Lens v3.56.0 activated - ${skills.length} skills from ${[...new Set(skills.map(s => s.plugin))].length} plugins detected | Agent Dashboard + Plan System ready${stalledLine ? `\n${stalledLine}` : ''}` }
+        ? { systemMessage: `Lens v3.56.0 activated - ${skills.length} skills from ${[...new Set(skills.map(s => s.plugin))].length} plugins detected | Agent Dashboard + Plan System ready${stalledLine ? `\n${stalledLine}` : ''}${sprintLine ? `\n${sprintLine}` : ''}` }
         : {}),
       hookSpecificOutput: {
         hookEventName: 'SessionStart',
@@ -223,6 +232,15 @@ function formatStalledLine(caches) {
   const at = times.length ? new Date(Math.min(...times)) : null;
   const hhmm = at ? `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '?';
   return `[Lens] 멈춘 계획 ${n}건 (스캔 ${hhmm} 기준) — /cp 로 보기`;
+}
+
+/** The sprint role block for this session, or '' (no session id · not in the sprint · broken record). */
+function formatSprintBlock(sessionId) {
+  try {
+    return sessionId ? sprintMode.formatBlock(sprintMode.readSprint(), sessionId) : '';
+  } catch {
+    return '';
+  }
 }
 
 /**

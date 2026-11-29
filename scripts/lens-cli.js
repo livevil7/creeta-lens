@@ -19,6 +19,11 @@
  *   node scripts/lens-cli.js cd inspect <md> [--json]
  *   node scripts/lens-cli.js control on --name x --session id [--board url] [--participants a,b] [--scope s]
  *   node scripts/lens-cli.js control off|heartbeat --session id · control status
+ *   node scripts/lens-cli.js sprint start --session id --name <관제 이름> [--title x] [--board url] [--every 8] [--lanes a,b]
+ *                                         [--prompt-file f] [--guide x] [--rules-file f.json] [--scope s] [--takeover]
+ *   node scripts/lens-cli.js sprint join <분야> --session id [--name <세션 이름>] [--work <맡은 일>]
+ *   node scripts/lens-cli.js sprint heartbeat --session id [--sprint <스프린트 id>] · sprint end --session id [--done N]
+ *   node scripts/lens-cli.js sprint status [--session id]
  *
  *   branch merged always fetches first ({fetch: true}), like every skill call did.
  *   --pr-merged = the caller confirmed the PR was merged (gh) → opts.prMerged.
@@ -49,6 +54,8 @@ function usage(msg) {
 const VALUE_FLAGS = {
   '--reason': 'reason', '--waiting-on': 'waitingOn', '--sessions': 'sessions',
   '--name': 'name', '--session': 'session', '--board': 'board', '--participants': 'participants', '--scope': 'scope',
+  '--title': 'title', '--every': 'every', '--lanes': 'lanes', '--prompt-file': 'promptFile', '--guide': 'guide',
+  '--rules-file': 'rulesFile', '--work': 'work', '--done': 'done', '--sprint': 'sprint',
 };
 
 function parse(argv) {
@@ -67,6 +74,8 @@ function parse(argv) {
       opt.git = true;
     } else if (a === '--json') {
       opt.json = true;
+    } else if (a === '--takeover') {
+      opt.takeover = true;
     } else if (VALUE_FLAGS[a]) {
       // An empty value is a value (`--waiting-on ""` clears the field).
       if (argv[i + 1] === undefined) usage(`${a} needs a value`);
@@ -218,10 +227,51 @@ function control(cmd, opt) {
   return process.exit(r && r.ok === false ? 1 : 0);
 }
 
+function sprint(cmd, pos, opt) {
+  const sm = require(path.join(__dirname, '..', 'lib', 'sprint-mode.js'));
+  const list = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
+  const readText = (file, flag) => {
+    try { return fs.readFileSync(file, 'utf-8'); } catch (e) { return usage(`cannot read ${flag} ${file}: ${e.message}`); }
+  };
+  let r;
+  switch (cmd) {
+    case 'start': {
+      let rules = null;
+      if (opt.rulesFile) {
+        try { rules = JSON.parse(readText(opt.rulesFile, '--rules-file')); } catch (e) { usage(`--rules-file: ${e.message}`); }
+      }
+      r = sm.startSprint({
+        name: opt.name, sessionId: opt.session, title: opt.title, board: opt.board, every: opt.every,
+        prompt: opt.promptFile ? readText(opt.promptFile, '--prompt-file').trim() : undefined,
+        guide: opt.guide, rules, lanes: list(opt.lanes), scope: opt.scope, takeover: Boolean(opt.takeover),
+      });
+      break;
+    }
+    case 'join':
+      if (!pos[0]) usage('sprint join <분야> --session id [--name <세션 이름>] [--work <맡은 일>]');
+      r = sm.joinSprint({ lane: pos[0], sessionId: opt.session, sessionName: opt.name, work: opt.work });
+      break;
+    case 'heartbeat':
+      r = sm.heartbeat(opt.session, { sprintId: opt.sprint });
+      break;
+    case 'end':
+      r = sm.endSprint(opt.session, { done: opt.done });
+      break;
+    case 'status':
+      r = sm.statusOf(opt.session);
+      break;
+    default:
+      return usage(`unknown: sprint ${cmd || ''} — start|join|heartbeat|end|status`);
+  }
+  out(r);
+  return process.exit(r && r.ok === false ? 1 : 0);
+}
+
 const { pos, opt } = parse(process.argv.slice(2));
 const [group, cmd, ...rest] = pos;
 if (group === 'branch') branch(cmd, rest, opt);
 else if (group === 'plan') plan(cmd, rest, opt);
 else if (group === 'cd') cd(cmd, rest, opt);
 else if (group === 'control') control(cmd, opt);
-else usage('usage: lens-cli.js branch entry|ownership|merged|base … | plan structure|coverage|todo|gate|status|scan … | cd inspect <md> | control on|off|status|heartbeat');
+else if (group === 'sprint') sprint(cmd, rest, opt);
+else usage('usage: lens-cli.js branch entry|ownership|merged|base … | plan structure|coverage|todo|gate|status|scan … | cd inspect <md> | control on|off|status|heartbeat | sprint start|join|heartbeat|end|status');

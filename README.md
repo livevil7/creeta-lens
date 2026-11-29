@@ -238,6 +238,17 @@ Every run writes a pre-upgrade snapshot to `~/.claude/lens/cu-last-scan.json` an
 
 One control session gives each worker session a role name, sends assignments with a fixed six-line report contract, collects owner decisions on one board page (the same question block `/cp` uses), passes answers back, and re-assigns work after restarts. While control mode is on, participating sessions send their questions to the control session instead of opening their own prompt.
 
+### `/cm` — Sprint mode: keep the control setup on across restarts (Claude Code only)
+
+```bash
+/cm start      # control session: record board, lanes, check interval and check prompt, turn /ct on, set the periodic check
+/cm join 아트  # work session: join a lane (an old session in the same lane is replaced) and get the work-session rules
+/cm 점검       # control: the /ct check + heartbeat + one status sheet (roles, lanes, sessions, board, last check)
+/cm end        # control: log the period and done count, turn /ct off, delete the periodic check
+```
+
+`/ct` is a one-off; a sprint stays on. The sprint lives in `~/.claude/lens/sprint.json` (found by session id, so the control session can change folders). On every session start — startup, resume, clear, compaction, fork — the SessionStart hook re-injects that session's role block (≤ 40 lines: role, board, lane table, core rules, a pointer to the project's own guide). For the control session it adds the instruction to check `CronList` first and re-create the periodic check only if it is missing — a hook cannot call `CronCreate` itself. A sprint not refreshed for 7 days gets one "did it end?" line instead. Project data (board URL, sessions, project-specific prompt and rules) stays in that file; Lens ships only the generic default prompt (`templates/cm-check.md`).
+
 ## How It Works
 
 ### `/cc` — Leader-Worker-Supervisor-QA Orchestration

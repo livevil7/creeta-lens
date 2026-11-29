@@ -98,6 +98,10 @@ echo "[8/9] skills/ci/SKILL.md"
 sed "${SEDI[@]}" -E "s/Lens Control v[0-9]+\.[0-9]+(\.[0-9]+)?/Lens Control v$NEW_VERSION/g" skills/ct/SKILL.md
 echo "[8b/9] skills/ct/SKILL.md"
 
+# 8c. skills/cm/SKILL.md (Lens Sprint banner) — v3.57
+sed "${SEDI[@]}" -E "s/Lens Sprint v[0-9]+\.[0-9]+(\.[0-9]+)?/Lens Sprint v$NEW_VERSION/g" skills/cm/SKILL.md
+echo "[8c/9] skills/cm/SKILL.md"
+
 # 9a. CLAUDE.md (Current version + Updated date)
 sed "${SEDI[@]}" -E "s/Current: \*\*v[0-9]+\.[0-9]+\.[0-9]+\*\*/Current: **v$NEW_VERSION**/" CLAUDE.md
 sed "${SEDI[@]}" -E "s/Updated: [0-9]{4}-[0-9]{2}-[0-9]{2}/Updated: $TODAY/" CLAUDE.md
@@ -139,11 +143,12 @@ COUNT=$(grep -rl "v$NEW_VERSION\|\"$NEW_VERSION\"" \
   skills/cs/SKILL.md \
   skills/ci/SKILL.md \
   skills/ct/SKILL.md \
+  skills/cm/SKILL.md \
   CLAUDE.md \
   README.md \
   CHANGELOG.md 2>/dev/null | wc -l)
 
-echo "Files with v$NEW_VERSION: $COUNT/13"
+echo "Files with v$NEW_VERSION: $COUNT/14"
 
 # Check stale version remnants — any v[0-9].[0-9].[0-9] that is NOT the new
 # version, across version-bearing files (excludes CHANGELOG and docs/history

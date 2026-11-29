@@ -65,6 +65,10 @@ function test(name, fn) {
  *   8. compact/fork re-inject the answer-language line; startup does not (F6).
  */
 const STORE = fs.mkdtempSync(path.join(os.tmpdir(), 'lens-sessionstart-store-'));
+// v3.57: the sprint record and the /ct marker live in the user config dir — point both
+// at scratch files so no test ever reads (or injects) this machine's real sprint.
+process.env.LENS_SPRINT_FILE = path.join(STORE, 'sprint.json');
+process.env.LENS_CONTROL_FILE = path.join(STORE, 'control.json');
 let seq = 0;
 
 /** Fresh project dir + session id so tests never touch the real workspace or store. */
@@ -292,6 +296,70 @@ test('the hook finishes within 1 s with a cache present (budget 5 s covers every
   runHook(p, payload(p, 'startup'));
   const ms = Date.now() - t0;
   assert.ok(ms < 1000, `${ms}ms`);
+});
+
+console.log('\n== /cm sprint role block (v3.57) ==');
+
+const sprint = require(path.join(PLUGIN_ROOT, 'lib', 'sprint-mode'));
+const blockOf = ctx => {
+  const i = ctx.indexOf('## Lens 스프린트');
+  if (i < 0) return '';
+  const end = ctx.indexOf('\n\n# Lens v', i);
+  return ctx.slice(i, end < 0 ? undefined : end).trimEnd();
+};
+function seedSprint(controlSid, lanes = []) {
+  for (const f of [process.env.LENS_SPRINT_FILE, process.env.LENS_CONTROL_FILE]) fs.rmSync(f, { force: true });
+  const r = sprint.startSprint({ name: '관제', sessionId: controlSid, board: 'https://www.notion.so/t/board-1', lanes: lanes.map(l => l.lane) });
+  assert.ok(r.ok, JSON.stringify(r));
+  for (const l of lanes) assert.ok(sprint.joinSprint({ lane: l.lane, sessionId: l.sid, sessionName: l.name }).ok);
+  return r.sprint;
+}
+
+test('스프린트 관제 — source 4종 모두 블록 + 정기 확인 지시, 40줄 이하', () => {
+  const p = newProject();
+  const s = seedSprint(p.sid, [{ lane: '아트', sid: `${p.sid}-w1`, name: '세션 1' }, { lane: '전투', sid: `${p.sid}-w2`, name: '세션 2' }]);
+  for (const source of ['startup', 'resume', 'compact', 'fork']) {
+    const out = runHook(p, payload(p, source));
+    const b = blockOf(context(out));
+    assert.ok(b, `${source}: 블록 없음`);
+    assert.match(b, /이 세션은 관제 「관제」/, source);
+    assert.ok(b.includes('https://www.notion.so/t/board-1'), `${source}: 보드`);
+    assert.match(b, /\| 아트 \| 세션 1 /, `${source}: 분야 표`);
+    assert.match(b, /CronList 를 먼저 본다/, `${source}: CronList 먼저`);
+    assert.ok(b.includes(sprint.cronSpec(s).prompt), `${source}: 프롬프트 전문`);
+    assert.ok(b.split('\n').length <= 40, `${source}: ${b.split('\n').length}줄`);
+    const sys = String(out.systemMessage || '');
+    if (source === 'startup' || source === 'resume') assert.match(sys, /\[Lens 스프린트 「.+」 — 이 세션은 관제/, `${source}: 대표 화면 한 줄`);
+    else assert.strictEqual(sys, '', `${source}: compact · fork 는 배너를 다시 찍지 않는다`);
+  }
+});
+
+test('스프린트 작업 세션 — 자기 분야 블록, 정기 확인 지시 없음', () => {
+  const p = newProject();
+  const w = { dir: p.dir, sid: `${p.sid}-w` };
+  seedSprint(p.sid, [{ lane: '이펙트', sid: w.sid, name: '세션 3' }]);
+  const b = blockOf(context(runHook(w, payload(w, 'compact'))));
+  assert.match(b, /이 세션은 작업 세션 · 분야 이펙트/);
+  assert.match(b, /SendMessage\(to 관제\)/);
+  assert.ok(!/CronCreate/.test(b));
+});
+
+test('스프린트에 없는 세션 — 블록 없음', () => {
+  const p = newProject();
+  seedSprint(`${p.sid}-ctl`, [{ lane: '아트', sid: `${p.sid}-w1`, name: '세션 1' }]);
+  for (const source of ['startup', 'compact']) {
+    const out = runHook(p, payload(p, source));
+    assert.ok(!/Lens 스프린트/.test(context(out)), `${source}: ${context(out).slice(0, 80)}`);
+    assert.ok(!/스프린트/.test(String(out.systemMessage || '')));
+  }
+});
+
+test('스프린트 기록이 고장 나도 세션 시작은 그대로', () => {
+  const p = newProject();
+  fs.writeFileSync(process.env.LENS_SPRINT_FILE, '{broken');
+  const out = runHook(p, payload(p, 'startup'));
+  assert.match(String(out.systemMessage || ''), /activated - /);
+  assert.ok(!/Lens 스프린트/.test(context(out)));
 });
 
 console.log(`\n${passed} passed, ${failed} failed\n`);
