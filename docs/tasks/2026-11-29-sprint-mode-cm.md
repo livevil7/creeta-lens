@@ -16,6 +16,7 @@ repo: creeta-lens
 base: master
 branch: feat/sprint-mode-cm
 pr: null
+last_tip: eac9cdd1a4574f3cfebf54b6bcb809f62f787bbe
 shown: https://claude.ai/artifact/5AwQX9EJsZ6hhKvs2Edvw2
 refs: [docs/history/2026-10-23-control-mode-approval-loop.md, skills/ct/SKILL.md, lib/control-mode.js]
 ---
