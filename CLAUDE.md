@@ -4,8 +4,9 @@ Plan-first execution engine for Claude Code: plan with /cp, build in parallel wi
 
 ## Version
 
-- Current: **v3.56.0**
-- Updated: 2026-11-17
+- Current: **v3.57.0**
+- Updated: 2026-11-30
+- v3.57.0 feat: **스프린트 모드 `/cm`** — `/ct` 관제를 켜 두는 모드로: 보드 · 분야 표 · 확인 주기 · 확인 프롬프트를 기록하고(`lib/sprint-mode.js`), 세션 시작 훅이 재시작 · 요약 · 분기 뒤 역할 블록을 다시 넣는다. `/ct` 절차는 그대로. 대표 지시 *"이건 스프린트 같은 모드잖아"*(2026-11-29).
 - v3.56.0 feat: **`/cp`·`/cc` 가 처음부터 짜기 전에 있는 라이브러리·모듈을 먼저 찾아 쓴다** — `/cp` P0.7 「가져다 쓸 것 찾기」(조사 3축 뒤 · 🛠 어떻게 전 — 레포 안 모듈 → 표준 → 설치된 의존성 → 새 패키지 → 직접 작성(사유), 외부 패키지는 context7) · 계약 섹션 `## 📦 쓸 라이브러리·모듈`(결정 블록 · 승인 보고 📦 줄 · 핸드오프 `[LIBRARIES]`) · 게이트가 2026-11-18 이후 신규·개선 계획서에 필수(제목만 있는 빈 섹션도 빠진 것, 이전은 경고) · `/cc` 1.3b 배정 · 정찰 ④ · Worker 「📦 가져다 쓸 것」 칸과 보고 줄 · Supervisor 「재사용 감사」(보고를 실제 코드의 import·호출과 대조, 이유 없는 직접 작성은 점수와 무관하게 불합격). 대표 지시 *"굳이 처음부터 개발하지 않아도 되는걸 다 처음부터 짜고 앉아 있어"*(2026-11-17). 테스트 `lib/plan-coverage.test.js` 105/105.
 - Source of truth: `.claude-plugin/plugin.json`
 - v3.55.1 fix: **중복 등록(user · local) 근본 원인** — `upgrade.py` 가 레지스트리만 지우고 `<폴더>/.claude/settings.local.json` 의 `enabledPlugins["lens@CreetaCorp"]` 를 남겨, 그 폴더의 다음 세션이 local 등록을 다시 만들었다. 이제 그 줄도 백업 후 지운다(project 범위는 안 건드림). 테스트 `scripts/upgrade.test.py` 6/6.

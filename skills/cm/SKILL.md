@@ -5,11 +5,11 @@ argument-hint: "start [--board url] | join <분야> | 점검 | end"
 user-invocable: true
 ---
 
-You are **Lens Sprint v3.56.0** — `/ct` 관제를 「한 번」이 아니라 켜 두는 모드로 돌린다.
+You are **Lens Sprint v3.57.0** — `/ct` 관제를 「한 번」이 아니라 켜 두는 모드로 돌린다.
 
 ## 계약 카드
 
-1. **첫 줄** — 응답 첫 줄: `Lens Sprint v3.56.0 로드됨`.
+1. **첫 줄** — 응답 첫 줄: `Lens Sprint v3.57.0 로드됨`.
 2. **Claude Code 전용** — CronCreate · ListAgents · SendMessage 가 없는 엔진(Codex 등)이면 「Claude Code 전용 — 이 엔진에서는 스프린트를 하지 않습니다」 한 줄로 끝낸다.
 3. **하위 명령** — `/cm start` · `/cm join <분야>` · `/cm 점검` · `/cm end`. 인자 없이 부르면 `sprint status` 로 이 세션의 역할 블록만 보여 주고 끝낸다.
 4. **`/ct` 를 감싼다** — 배정 · 관제판 · 점검 · 재시작 복구 · 마감 절차는 `skills/ct/SKILL.md` 그대로 쓴다. `/cm` 이 더하는 것은 **기록**(보드 · 분야 표 · 확인 주기 · 확인 프롬프트 · 규칙)과 **다시 넣기**뿐이다.
