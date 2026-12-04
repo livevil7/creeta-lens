@@ -10,7 +10,10 @@
          type     choice(하나 고름) · multi(여러 개) · text(직접 적기)
          options  문자열 또는 { label, desc?, text? } — text:true 면 고를 때 적는 칸이 열린다
          other    true 면 「기타 — 직접 적기」 선택지를 덧붙인다
-  3. Artifact 발행 시 capabilities: {comments: {}} — 답은 sendToClaude 로 이 세션에 도착한다.
+  3. 페이지에 comments 기능을 준다 — 내장 Artifact 도구면 발행 때 capabilities: {comments: {}},
+     claude-artifacts MCP 도구면 발행 뒤 declare_capabilities 로 {comments: {}}.
+     답은 세션으로 바로 보낼 수 있으면 sendToClaude, 아니면(로컬 세션 · no_session) 일반 댓글로 남고
+     세션이 read_all_comments 로 읽는다(read_comments 에는 페이지가 올린 답이 안 보인다).
   질문이 없으면 이 블록을 통째로 뺀다.
 -->
 <section id="lens-cp-ask" class="lens-ask" aria-labelledby="lens-cp-ask-title">
@@ -79,6 +82,18 @@ function lensCpAnswerText(data, answers) {
 var LENS_CP_BROKEN = '질문 블록을 읽지 못했습니다 — 채팅으로 답해 주세요';
 function lensCpParse(text) {
   try { var d = JSON.parse(text); return d && Array.isArray(d.questions) ? d : null; } catch (e) { return null; }
+}
+
+/* 답 보내기 — Claude 세션으로 바로 보낼 수 있으면 sendToClaude, 아니면 일반 댓글로 남긴다.
+   로컬 세션(Claude Code 2.1.334+ 의 claude-artifacts 도구)은 페이지가 깨울 수 없어 늘 no_session 이다 —
+   그때 댓글로 남기면 세션이 1분 주기로 read_all_comments 로 읽는다(skills/cp 「질문은 페이지 안에서」). */
+async function lensCpDeliver(c, anchor, text) {
+  if ((await c.canSendToClaude()) === 'available') {
+    await c.sendToClaude({ anchor: anchor, text: text });
+    return 'claude';
+  }
+  await c.create({ anchor: anchor, text: text });
+  return 'comment';
 }
 
 function lensCpOptions(q) {
@@ -166,10 +181,10 @@ if (typeof document !== 'undefined') (function () {
     try {
       var c = await commentsP;
       if (!c) throw { code: 'not_granted' };
-      var can = await c.canSendToClaude();
-      if (can !== 'available') throw { code: can };
-      await c.sendToClaude({ anchor: await c.anchorFor($('lens-cp-ask')), text: text });
-      status.textContent = '보냈습니다 — Claude 가 이어서 반영합니다.';
+      var via = await lensCpDeliver(c, await c.anchorFor($('lens-cp-ask')), text);
+      status.textContent = via === 'claude'
+        ? '보냈습니다 — Claude 가 이어서 반영합니다. 로컬 세션이면 1~2분 안에 읽습니다.'
+        : '댓글로 남겼습니다 — 세션이 1~2분 안에 읽고 이어서 진행합니다. 바로 진행하려면 채팅에 「보냈어」라고 적어 주세요.';
       $('lens-cp-fallback').hidden = true;
     } catch (e) {
       send.disabled = false;

@@ -50,8 +50,9 @@ node "$CLI" control off --session "$CLAUDE_CODE_SESSION_ID"         # /ct 끝
 
 - 새 답 DB 를 만들지 않는다. `${CLAUDE_PLUGIN_ROOT}/templates/ct-board.html` 을 복사해 JSON 두 개만 채운다: `lens-ct-board`(세션 표 · 배포 순서) · `lens-cp-questions`(`plan_id` = 관제 id, 결정마다 질문 하나 · `id` = 결정 id · 추천을 첫 선택지로). HTML 표·질문 블록을 손으로 고치지 않는다 — 게시 전 `<script>` 구문·JSON 파싱을 확인한다(10-12 쉼표 빠짐으로 결정 칸 0개).
 - 발행은 Artifact `capabilities: {comments: {}}`. 발행 결과에 watch(auto-replies armed)가 확인되면 [답변 보내기] 가 이 관제 세션을 깨운다. 안 되면 블록의 복사 칸 → 채팅 경로 그대로.
+- **`claude-artifacts` MCP 로 발행했으면(내장 `Artifact` 가 없는 Claude Code 2.1.334+ — v3.58)** `/cp` Phase 4.5 「MCP 레인」 그대로: 발행 뒤 `declare_capabilities` 로 `{comments: {}}` · 로컬 관제 세션은 깨워지지 않으므로 답은 일반 댓글로 남고 · 관제의 정기 확인(cron)에서 `mcp__claude-artifacts__read_all_comments` 로 읽는다(`read_comments` 에는 페이지가 올린 답이 안 보인다 · 대표 답 = `author_access: owner` · `source: page`).
 - **올리기 전 그 세션 최신 결과로 질문을 맞춘다** — 대표가 작업 세션 창에서 이미 고른 것은 질문에서 빼고 확정으로 옮긴다.
-- **답 조회** — 알림은 일부 스레드만 온다(10-17 12건 중 3건만 알림). 알림이 오면 매번 열린 스레드 전체를 시각순으로 읽고(`ArtifactComments`) 대기 중인 결정 id 를 **전부** 대조한다. 다른 세션 메시지를 처리할 때도 먼저 한 번. 답에 질문(「왜 필요해?」)이 섞이면 선택값보다 질문에 먼저 답한다.
+- **답 조회** — 알림은 일부 스레드만 온다(10-17 12건 중 3건만 알림). 알림이 오면(MCP 레인이면 정기 확인 때마다) 매번 열린 스레드 전체를 시각순으로 읽고(`ArtifactComments` · MCP 레인은 `read_all_comments`) 대기 중인 결정 id 를 **전부** 대조한다. 다른 세션 메시지를 처리할 때도 먼저 한 번. 답에 질문(「왜 필요해?」)이 섞이면 선택값보다 질문에 먼저 답한다.
 - **승인 전달 5요소** — 관제 → 작업 세션 SendMessage 는 `계획 id · 결정 id · 승인 행 번호 · 대표 답 원문 · 출처(페이지 owner 머리표 / 채팅)` 를 담는다. 작업 세션은 다섯이 자기 계획과 맞을 때만 승인으로 받는다.
 
 ## /ct 점검

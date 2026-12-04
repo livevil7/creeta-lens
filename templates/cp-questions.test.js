@@ -96,5 +96,42 @@ t('깨진 질문 JSON 은 null 이고 블록 자리에 안내 문구를 그린�
   assert.ok(/if \(!data\) \{ form\.textContent = LENS_CP_BROKEN/.test(code), 'DOM 분기가 안내 문구를 그리지 않는다');
 });
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+// 6. 보내기 — Claude 세션으로 바로 못 보내면(no_session · 로컬 세션은 깨울 수 없다) 일반 댓글로 남긴다.
+//    v3.57.1 까지는 복사 칸으로 빠져 페이지 답이 아무 데도 남지 않았다(2026-12-04, Claude Code 2.1.334 부터 로컬 세션은 항상 no_session).
+function fakeComments(can, failCreate) {
+  const calls = [];
+  return {
+    calls,
+    canSendToClaude: async () => can,
+    sendToClaude: async (x) => { calls.push(['sendToClaude', x.text]); return { threadId: 't1', commentId: 'c1' }; },
+    create: async (x) => { calls.push(['create', x.text]); if (failCreate) throw { code: 'forbidden' }; return { threadId: 't2', commentId: 'c2' }; },
+  };
+}
+async function at(name, fn) {
+  try { await fn(); pass++; console.log('  ok  ' + name); }
+  catch (e) { fail++; console.log('  FAIL ' + name + '\n       ' + (e && e.message || JSON.stringify(e))); }
+}
+
+(async () => {
+  await at('세션으로 보낼 수 있으면 sendToClaude', async () => {
+    const c = fakeComments('available');
+    assert.strictEqual(await ctx.lensCpDeliver(c, { path: 'p' }, 'T'), 'claude');
+    assert.deepStrictEqual(c.calls, [['sendToClaude', 'T']]);
+  });
+  for (const can of ['no_session', 'off', 'writers_only', 'something_new']) {
+    await at(`${can} 이면 일반 댓글로 남긴다`, async () => {
+      const c = fakeComments(can);
+      assert.strictEqual(await ctx.lensCpDeliver(c, { path: 'p' }, 'T'), 'comment');
+      assert.deepStrictEqual(c.calls, [['create', 'T']]);
+    });
+  }
+  await at('일반 댓글도 거부되면 오류를 그대로 던진다(복사 칸으로)', async () => {
+    const c = fakeComments('no_session', true);
+    await assert.rejects(ctx.lensCpDeliver(c, { path: 'p' }, 'T'), e => e.code === 'forbidden');
+  });
+  await at('DOM 분기가 lensCpDeliver 를 쓴다', async () => {
+    assert.ok(/await lensCpDeliver\(c, /.test(code), '클릭 처리가 lensCpDeliver 를 거치지 않는다');
+  });
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})();

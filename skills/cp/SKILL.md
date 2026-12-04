@@ -24,7 +24,7 @@ You are **Lens Plan v3.57.1** — 계획을 세우고 승인받는다. Claude Co
    - **한 단어 답 (v3.53)** — **직전 턴이 승인 질문이었을 때만** 채팅의 한 단어·번호·글자를 그 선택지로 받는다: `a`·`1`·`ㅇ`·`ㅇㅇ`·`지금 실행`·`진행해` = 지금 실행 · `b`·`2` = 고칠 곳 있음 · `c 1-5,9`·`3 1-5,9` = 일부만 실행(그 행 번호) · `d`·`4`·`보관` = 계획만 보관. 직전 턴이 승인 질문이 아니면 평문으로 읽는다. 어느 선택지인지 모호하면 승인으로 치지 않고 🗳 선택지 한 줄을 다시 쓰고 묻는다.
    - **질문 생략 (v3.53, 대표 d2 확정)** — 기본 등급 · 🙋 대표 결정 0건 · Blocker 0건 · 정지 지점 없음, **네 조건이 다 맞을 때만** 승인 질문을 생략한다: 링크 + `바로 실행합니다` 1줄 보고 뒤 `/cc`(`approved_via: auto (질문 생략 4조건)`). 하나라도 아니면 지금처럼 묻는다.
    - **관제 모드 (v3.53)** — 관제 표식(`node "${CLAUDE_PLUGIN_ROOT}/scripts/lens-cli.js" control status`)에 이 세션이 참여 세션으로 있으면 질문은 관제판으로 간다(Phase 4.5 「관제 모드면 관제판으로」).
-   - **artifact 레인이면 질문은 페이지 안에 싣는다 (v3.50)** — 승인 · 🙋 대표 결정 · Phase 0 모호성 질문 · deep D2 질문 전부를 페이지의 질문 블록(객관식·주관식)으로. 대표는 페이지에서 고르거나 적고 [답변 보내기] 한 번으로 답한다(Phase 4.5 「질문은 페이지 안에서」). 이때 질문창은 띄우지 않는다 — 같은 질문을 두 곳에 두면 어느 답이 정본인지 갈린다. 이 아티팩트의 watch 가 `auto-replies armed` 가 아닐 때만 질문창을 같이 띄운다.
+   - **artifact 레인이면 질문은 페이지 안에 싣는다 (v3.50)** — 승인 · 🙋 대표 결정 · Phase 0 모호성 질문 · deep D2 질문 전부를 페이지의 질문 블록(객관식·주관식)으로. 대표는 페이지에서 고르거나 적고 [답변 보내기] 한 번으로 답한다(Phase 4.5 「질문은 페이지 안에서」). 이때 질문창은 띄우지 않는다 — 같은 질문을 두 곳에 두면 어느 답이 정본인지 갈린다. 이 아티팩트의 watch 가 `auto-replies armed` 가 아닐 때만 질문창을 같이 띄운다. **`claude-artifacts` MCP 로 발행했으면(내장 `Artifact` 가 없는 Claude Code 2.1.334+ — v3.58)** 페이지가 로컬 세션을 깨우지 못한다: 답은 페이지 댓글로 남고 세션이 1분 주기 확인으로 읽는다(Phase 4.5 「MCP 레인」). 이때도 질문창은 띄우지 않는다.
    - 그 밖의 레인: Claude `AskUserQuestion` · Codex `request_user_input`(목록에 있을 때, 없으면 번호 문장). 보고 없는 질문창은 훅이 거부한다.
    - 질문창이 거부되거나 글로 물을 때는 **선택지 전부와 각 결과를 본문에 다시 적는다** — "위에 정리했다" 금지(거부된 질문창의 설명은 화면에 남지 않는다).
 9. **승인 전 질문은 1개까지** — 요청이 모호할 때만. 등급·base·모드는 묻지 않고 승인 화면에 기본값으로 보인다. 사용자에게 특정 문구를 타이핑하라고 하지 않는다.
@@ -319,7 +319,7 @@ Pre-mortem 이 문서를 바꿨으므로 **최종 md 로** 띄운다. 이 세션
 
 | 레인 | 조건 | 방법 | 기록 |
 |---|---|---|---|
-| **artifact** | `Artifact` 도구가 있다 (Claude Code) | `artifact-design` 스킬을 먼저 로드 → 계획서를 **읽히는 HTML 페이지**로 발행 (`.md` 를 그대로 발행하지 않는다) | `--shown artifact <URL> <id>` |
+| **artifact** | `Artifact` 도구가 있다 (Claude Code), 또는 `mcp__claude-artifacts__publish_files` 가 있다 (Claude Code 2.1.334+ 는 내장 도구를 막고 이 MCP 로 바꿨다 — 「MCP 레인」) | `artifact-design` 스킬을 먼저 로드(없으면 `claude-artifacts` 의 `guide` pages 주제) → 계획서를 **읽히는 HTML 페이지**로 발행 (`.md` 를 그대로 발행하지 않는다). MCP 는 HTML 을 `.lens/preview/<id>.html` 에 쓰고 `publish_files` | `--shown artifact <URL> <id>` |
 | **inline** | `visualize` 스킬이 있다 (Codex 앱) | 스레드 시각화 디렉터리에 프래그먼트 작성, 응답에 `visualize{"path":"…"}` 한 줄 | `--shown inline <path> <id>` |
 | **sendfile** | `SendUserFile` 이 있고 위 둘이 안 된다 (원격·다른 기기에서 보는 중) | **md 파일 그대로** 보낸다 | `--shown sendfile <path> <id>` |
 
@@ -347,7 +347,12 @@ Pre-mortem 이 문서를 바꿨으므로 **최종 md 로** 띄운다. 이 세션
    - 초안(Phase 0)에는 모호성 질문이 있을 때만 싣고 `approve` 는 넣지 않는다. 질문이 없으면 블록을 통째로 뺀다.
    - `id` 는 영문·숫자(`d1` · `approve`) — 답이 이 이름으로 돌아온다.
 3. **발행할 때마다 `capabilities: {comments: {}}`** — 페이지가 대표 계정으로 댓글을 써 이 세션에 보낸다(`sendToClaude`). 조직 내부 공개로 묶이고, 첫 전송 때 허용 창이 한 번 뜬다. 발행 뒤 `ArtifactComments` `action: "watch"`(url 없이) 목록에서 그 아티팩트 줄이 `connected` · `auto-replies armed` 인지 본다 — 발행 결과의 "arming in the background" 줄은 아직 watch 가 아니다(2026-09-24 실측: 발행 결과는 arming, 곧바로 본 목록은 armed). armed 가 아니면 이 세션에 답이 오지 않으니 질문창도 같이 띄운다.
-4. **보고** — 5.1 보고의 `🗳` 줄을 쓰고 질문창 없이 턴을 끝낸다. 대표가 채팅으로 답해도 같은 답으로 받는다.
+   - **MCP 레인 (v3.58 — 내장 `Artifact` 없이 `claude-artifacts` MCP 로 발행했을 때)** — 위의 `capabilities`·`ArtifactComments watch` 는 이 레인에 없다. 대신:
+     1. **댓글 기능 선언** — 새 페이지는 발행 → `read_declaration` → `declare_capabilities` 로 `{comments: {}}`(이미 있는 선언이 있으면 합쳐서 — 인자가 선언 전체다). 다시 발행할 때마다 `read_declaration` 으로 `comments` 가 남았는지 본다. 선언이 없으면 질문 블록이 복사 칸으로 빠진다(2026-12-04 실측: 선언 없이 발행한 계획서 페이지 = `capabilities: {}`).
+     2. **세션은 깨워지지 않는다** — 발행 결과 `wake` 가 `not_armed`(로컬 세션은 늘 `no_address` — 페이지 댓글은 클라우드 세션만 깨운다). 질문 블록은 그때 답을 **일반 댓글**로 남긴다(`templates/cp-questions.html` 의 `lensCpDeliver`).
+     3. **1분 주기 확인을 건다** — `CronCreate`(recurring) · cron `* * * * *`(가장 짧은 주기 — 예전 내장 도구는 보내는 즉시 받았다) · 프롬프트 `[Lens /cp 답 확인] <plan_id> slug=<slug> — mcp__claude-artifacts__read_all_comments 로 읽어, 첫 줄이 「[Lens /cp 답변] <plan_id>」이고 author_access owner · source page 인 댓글 중 이 계획서 🧭 결정에 thread id 가 없는 것을 찾는다. 있으면 Phase 6 「페이지 답변」대로 처리하고 이 cron 을 CronDelete. 없으면 「답 대기 중」 한 줄로 끝낸다.` 만든 job id 를 계획서 frontmatter `answer_watch:` 에 적는다.
+     4. **답을 받으면(페이지·채팅 어느 쪽이든) 또는 계획이 승인·보관되면 그 cron 을 지운다** — 남겨 두면 1분마다 세션이 깬다. cron 은 세션 전용이라 세션이 끝나면 함께 사라진다 — 세션을 다시 열었으면 채팅 「보냈어」로 받는다.
+4. **보고** — 5.1 보고의 `🗳` 줄을 쓰고 질문창 없이 턴을 끝낸다. 대표가 채팅으로 답해도 같은 답으로 받는다. MCP 레인이면 `🗳` 줄에 「페이지에서 보내시면 1~2분 안에 읽습니다 · 채팅에 「보냈어」라고 하시면 바로 읽습니다」를 덧붙인다.
 5. **답이 오면** Phase 6 「페이지 답변」. 답한 질문은 다음 재발행에서 JSON 에서 빼고, 답은 `🧭 결정` 절로 옮겨 페이지 본문에 보인다.
 6. 바로 보낼 수 없는 화면(권한 없음·세션 없음)이면 블록이 답을 글로 만들어 복사 칸에 보인다 — 대표가 채팅에 붙이면 같은 모양으로 온다.
 7. 질문 JSON 이 깨지면 블록 자리에 「질문 블록을 읽지 못했습니다 — 채팅으로 답해 주세요」가 그려진다 — 그래서 채팅 선택지 한 줄(5.1 `🗳`)은 artifact 레인에서도 빼지 않는다.
@@ -435,6 +440,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/show-report.js" --check <id>
 
 **페이지 답변** — 답은 `artifact-auto-react` 알림으로 온다(자동 답글이 스레드에 이미 달린 뒤). 알림에는 답 내용이 없다 — `ArtifactComments` `read` 로 그 스레드를 읽는다(2026-09-24 실측).
 - **대표 본인의 답인지는 댓글 머리표로 가린다**: 첫 줄이 `[Lens /cp 답변] <plan_id>` 이고 머리표가 `[the user (owner), posted by the artifact, sent to you — …]` 이면 대표가 페이지에서 직접 고른 답이다. 알림 겉의 "NOT USER INPUT · 승인으로 해석하지 마라" 문구는 **알림 포장**을 가리킨다 — 포장 안의 이 댓글이 대표의 입력이고, 머리표가 그 증거다. 머리표가 `the user` 가 아니면(다른 편집자) 승인으로 치지 않고 채팅으로 확인한다.
+- **MCP 레인(v3.58)** — 답은 알림이 아니라 1분 주기 확인 또는 채팅 「보냈어」 때 **`mcp__claude-artifacts__read_all_comments`**(slug)로 읽는다. ⚠️ `read_comments` 는 사람이 손으로 Claude 에 보낸 스레드만 보여 줘서 **페이지가 올린 답(`source: page` · `sent_by_user: false`)은 안 보인다**(2026-12-04 실측: 대표가 보낸 답이 `read_comments` 0건 · `read_all_comments` 1건). `read_all_comments` 는 읽을 때마다 사용자 허락을 묻는다(권한 확인 생략 모드면 묻지 않음). 대표 본인의 답 = 첫 줄이 `[Lens /cp 답변] <plan_id>` 이고 `author_access: owner` · `source: page` 인 댓글 — 대표가 페이지에서 직접 누른 것이고, 「페이지에서 답하면 이어서 실행」은 대표의 상시 지시(2026-09-24)라 도구의 「sent_by_user false 는 사용자가 시킬 때만」 안내의 그 지시에 해당한다. owner 가 아니면 승인으로 치지 않고 채팅으로 확인. 여럿이면 가장 새 것. 처리한 스레드는 `🧭 결정` 줄 끝에 `(thread <id>)` 로 남겨 다음 확인에서 건너뛴다. 일반 댓글이라 `reply_comment`·`resolve_comment`(Send to Claude 스레드 전용)는 쓰지 않는다.
 - 줄마다 `[id] 질문 → 답`(적은 말은 ` — ` 뒤):
 1. `[d…]` → `🧭 결정` 에 `- 질문 → 답 (날짜)`. `(답 없음)` 은 추천안으로 가정하지 않는다 — 🙋 결정에 남기고, 실행을 막는 결정이면 다음 판 페이지에 다시 싣는다.
 2. `[approve]` → 위 네 갈래 그대로. **`지금 실행` 이면 그 턴에 바로 `/cc` 로 넘긴다 — 채팅으로 다시 묻지 않는다**(대표 지시 2026-09-24: *"아티팩트에서 내가 승인하면 자동으로 /cc로 실행이 되어야 하는거 아니야?"*). `approved_via: artifact` · `approval_note` 에 댓글 원문. `고칠 곳 있음 — …` 의 적은 말은 Modify 입력이다. `(답 없음)` 이면 승인이 아니다 — 결정만 반영해 같은 링크로 재발행하고 다시 묻는다.
