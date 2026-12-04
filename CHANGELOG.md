@@ -1,3 +1,27 @@
+## [3.57.2] - 2026-12-04
+
+### Added (v3.57.2)
+
+### Changed (v3.57.2)
+
+### Fixed (v3.57.2)
+
+## [3.57.2] - 2026-12-04
+
+**Claude Code 2.1.334+ 에서 계획서 페이지 답을 다시 받는다.** 대표 지적(2026-12-04): *"아티팩트에서 답변을 해도 아티팩트가 내가 답변 보낸건 확인을 못하네?"* — 2.1.334 부터 이 로그인에서는 내장 `Artifact` · `ArtifactComments` 가 막히고 `claude-artifacts` MCP 로 바뀌었다(실행 파일의 `isBuiltInArtifactBarredForThisLogin`). 같은 PC · 계정에서 2.1.332 로 띄운 세션에는 내장 도구가 그대로 있다 — 버전 + 계정별 서버 판정이 원인이고 검수함 등 로컬 설정과는 무관.
+
+### Fixed (v3.57.2)
+
+- **`/cp` MCP 레인** (`skills/cp/SKILL.md`) — 내장 `Artifact` 없이 `claude-artifacts` 로 발행하면: 발행 뒤 `declare_capabilities` 로 `{comments: {}}`(선언이 빠져 질문 블록이 복사 칸으로 빠지던 것), 답을 기다리는 동안 **1분 주기 확인**(`CronCreate`)으로 `read_all_comments` 를 읽어 대표 답(첫 줄 표지 · `author_access: owner` · `source: page`)이면 이어서 진행하고 cron 을 지운다. 채팅 「보냈어」로도 바로 읽는다.
+- 실측: 페이지 [답변 보내기] 답 4건 모두 로컬 세션을 깨우지 못함(`wake not_armed · no_address`) · 페이지가 올린 답은 `read_comments` 0건 / `read_all_comments` 4건.
+- **질문 블록** (`templates/cp-questions.html`) — 세션으로 바로 못 보내면 일반 댓글로 남긴다(`lensCpDeliver`) · 안내 문구에 「로컬 세션이면 1~2분 안에 읽습니다」. 시험 14/14.
+- **`/ct` 관제판** (`skills/ct/SKILL.md`) — 같은 레인.
+
+### Known limits (v3.57.2)
+
+- 보내자마자가 아니라 1~2분 늦게 받는다(로컬 세션을 즉시 깨울 길이 2.1.334+ 에 없음).
+- `read_all_comments` 는 읽을 때마다 허락을 묻는다 — 권한 확인 생략 모드가 아니면 주기 확인마다 허락 창이 뜰 수 있다.
+
 ## [3.57.1] - 2026-12-04
 
 ### Added (v3.57.1)

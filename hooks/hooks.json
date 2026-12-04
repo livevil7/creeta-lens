@@ -1,5 +1,5 @@
 {
-  "description": "Lens v3.57.1 by Creeta - Task Execution Engine + Documentation Management + Multi-Repo Sync for Claude Code",
+  "description": "Lens v3.57.2 by Creeta - Task Execution Engine + Documentation Management + Multi-Repo Sync for Claude Code",
   "hooks": {
     "SessionStart": [
       {
