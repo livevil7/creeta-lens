@@ -200,7 +200,9 @@ Auto-detected from `$HOME` (no hardcoded user/machine paths), overridable via `G
 
 - `$HOME/Documents/Git`, `$HOME/Documents/GIT`
 - `$HOME/projects`, `$HOME/Projects`, `$HOME/git`
-- **`$HOME` itself** (v3.28) — repos parked directly in the home directory. Measured on the Mac Mini: `livevil-setting`, `livevil-research`, `namane-mkt`, `creeta-homepage` all live there and were silently outside every scan root, so `/cs` quietly synced 32 of 36 repos. One of the four holds the Claude file memory. Only 1-level dirs containing `.git` are picked up and the list is de-duplicated by device:inode, so overlapping roots cost nothing.
+- **`$HOME` itself** (v3.28) — repos parked directly in the home directory. Measured on the Mac Mini: `livevil-setting`, `livevil-research`, `namane-mkt`, `creeta-homepage` all live there and were silently outside every scan root, so `/cs` quietly synced 32 of 36 repos. One of the four holds the Claude file memory. Under `$HOME` (and the marketplaces folder) only 1-level dirs containing `.git` are picked up, and the list is de-duplicated by device:inode, so overlapping roots cost nothing.
+
+**Grouped folders (v3.57.1)** — under every other root (the workspace folders above, or each `GIT_ROOTS` entry) the scan descends into group folders up to **3 levels** (`Git/snapholo/snapholo-web`, `Git/Pilot/Ropumi/ropumi-api`). It stops at the first repo it meets — a repo cloned inside another repo is not synced — and skips `node_modules` and hidden folders. Measured on ROG after grouping the Git folder: the 1-level scan saw 3 of 51 workspace repos.
 
 `$HOME` resolves correctly on macOS, Linux, and Windows (Git Bash), so the same defaults work everywhere. If your workspace lives elsewhere, set `GIT_ROOTS="/path/one /path/two"` before invoking.
 

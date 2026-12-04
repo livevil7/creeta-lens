@@ -752,6 +752,83 @@ TOTAL=$((TOTAL+1))
 if bucket_empty "$RUN_JSON" pruned; then ok "S14 pruned 버킷이 비어 있다"
 else ng "S14 pruned 버킷이 비어 있다" "json=$RUN_JSON"; fi
 
+# =============================================
+# S15 묶음 폴더 — 루트 아래 묶음 폴더 안(3단계까지) 레포를 찾되,
+#     레포 안의 레포 · node_modules · 숨김 폴더 · 4단계는 담지 않는다
+# =============================================
+scenario "S15 묶음 폴더: 2·3단계 레포는 대상, 레포 안·node_modules·숨김·4단계는 제외"
+FX=$(new_fx s15group) || die "fixture 생성 실패"
+for _r in top grp/mid grp/sub/deep grp/mid/inner grp/node_modules/nm .hidden/hid grp/a/b/toodeep; do
+  mkrepo "$FX" "$_r" main || die "S15 repo 생성 실패: $_r"
+done
+# .git 이 파일인 폴더(연결 워크트리 모양) 안에 받아 둔 레포도 담지 않는다
+mkdir -p "$FX/work/grp/wt" && printf 'gitdir: /nowhere\n' > "$FX/work/grp/wt/.git"
+mkrepo "$FX" grp/wt/wtinner main || die "S15 repo 생성 실패: grp/wt/wtinner"
+
+run_cs "$FX" pull --json
+
+TOTAL=$((TOTAL+1))
+if [ "$(jnum "$RUN_JSON" total)" = "3" ]; then ok "S15 대상 레포 3개(top · mid · deep)"
+else ng "S15 대상 레포 3개(top · mid · deep)" "json=$RUN_JSON"; fi
+for _n in top mid deep; do
+  TOTAL=$((TOTAL+1))
+  if bucket_has "$RUN_JSON" unchanged "\"$_n\""; then ok "S15 $_n 이 대상에 있다"
+  else ng "S15 $_n 이 대상에 있다" "json=$RUN_JSON"; fi
+done
+for _n in inner nm hid toodeep wtinner; do
+  TOTAL=$((TOTAL+1))
+  case "$RUN_JSON" in *"\"$_n\""*) ng "S15 $_n 은 대상이 아니다" "json=$RUN_JSON" ;; *) ok "S15 $_n 은 대상이 아니다" ;; esac
+done
+
+# =============================================
+# S16 홈 루트 — 루트가 홈과 같은 폴더면 글자가 달라도(끝 `/.`) 1단계만 훑는다
+# S17 워크트리 루트 — 루트의 .git 이 파일이면 1단계만 훑는다
+# =============================================
+scenario "S16·S17 깊이 제한: 홈 루트(다른 표기) · 워크트리 루트는 1단계만"
+FX=$(new_fx s16home) || die "fixture 생성 실패"
+for _r in top grp/mid; do mkrepo "$FX" "$_r" main || die "S16 repo 생성 실패: $_r"; done
+HOME="$FX/work/." run_cs "$FX" pull --json
+TOTAL=$((TOTAL+1))
+if [ "$(jnum "$RUN_JSON" total)" = "1" ] && bucket_has "$RUN_JSON" unchanged '"top"'; then ok "S16 홈 루트는 1단계(top)만"
+else ng "S16 홈 루트는 1단계(top)만" "json=$RUN_JSON"; fi
+
+FX=$(new_fx s17wt) || die "fixture 생성 실패"
+for _r in top grp/mid; do mkrepo "$FX" "$_r" main || die "S17 repo 생성 실패: $_r"; done
+printf 'gitdir: /nowhere\n' > "$FX/work/.git"
+run_cs "$FX" pull --json
+TOTAL=$((TOTAL+1))
+if [ "$(jnum "$RUN_JSON" total)" = "1" ] && bucket_has "$RUN_JSON" unchanged '"top"'; then ok "S17 워크트리 루트는 1단계(top)만"
+else ng "S17 워크트리 루트는 1단계(top)만" "json=$RUN_JSON"; fi
+
+# =============================================
+# S19 홈의 상위 폴더를 루트로 — 재귀가 홈에 닿으면 거기서부터 1단계만 훑는다
+# =============================================
+scenario "S19 상위 폴더 루트: 홈 안은 1단계만"
+FX=$(new_fx s19parent) || die "fixture 생성 실패"
+for _r in h/r1 h/g/r2 other/r3; do mkrepo "$FX" "$_r" main || die "S19 repo 생성 실패: $_r"; done
+HOME="$FX/work/h" run_cs "$FX" pull --json
+TOTAL=$((TOTAL+1))
+if [ "$(jnum "$RUN_JSON" total)" = "2" ] && ! bucket_has "$RUN_JSON" unchanged '"r2"'; then ok "S19 홈 안 2단계(r2)는 제외 · r1 · r3 만"
+else ng "S19 홈 안 2단계(r2)는 제외 · r1 · r3 만" "json=$RUN_JSON"; fi
+
+# =============================================
+# S18 링크 — 루트 바로 아래 링크는 레포가 아니면 따라가지 않고, 레포 링크는 실제 경로와
+#     한 번만 센다. 링크를 만들 수 없는 환경(권한 없는 Windows)이면 건너뛴다
+# =============================================
+scenario "S18 링크: 루트 밖 묶음 폴더 링크는 따라가지 않고, 레포 링크는 중복 없이 한 번"
+FX=$(new_fx s18link) || die "fixture 생성 실패"
+mkrepo "$FX" grp/real main || die "S18 repo 생성 실패"
+mkdir -p "$FX/outside" && git init -q "$FX/outside/grp2/ext" 2>/dev/null
+if ln -s "$FX/outside/grp2" "$FX/work/lgrp" 2>/dev/null && [ -L "$FX/work/lgrp" ] \
+   && ln -s "$FX/work/grp/real" "$FX/work/lreal" 2>/dev/null && [ -L "$FX/work/lreal" ]; then
+  run_cs "$FX" pull --json
+  TOTAL=$((TOTAL+1))
+  if [ "$(jnum "$RUN_JSON" total)" = "1" ]; then ok "S18 대상 1개(real 한 번 · ext 제외)"
+  else ng "S18 대상 1개(real 한 번 · ext 제외)" "json=$RUN_JSON"; fi
+else
+  printf '  [SKIP] S18 이 환경에서는 심볼릭 링크를 만들 수 없다\n'
+fi
+
 # ── 요약 ──
 printf '\n────────────────────────────────────────\n'
 if [ "$FAILED" -eq 0 ]; then

@@ -54,17 +54,60 @@ else
   )
 fi
 
-# ── repo 목록 수집 (중첩 제외, .git 있는 1레벨 하위만) ─────
+# ── repo 목록 수집 (중첩 제외) ─────
+# 작업 폴더 루트는 묶음 폴더(snapholo/·Game/ …) 안까지 최대 3단계를 내려간다 (v3.57.1).
+# 실측(2026-12-04 ROG): 묶음 정리 뒤 1단계만 보던 수집이 51개 중 48개를 조용히 놓쳤다.
+# repo 를 만나면 담고 그 안으로는 내려가지 않는다 — repo 안에 받아 둔 남의 repo 는 대상이
+# 아니다. node_modules 는 건너뛰고, glob `*/` 는 숨김 폴더를 원래 빼 준다.
+# $HOME 과 플러그인 마켓 폴더는 1단계 그대로 — 홈 아래를 깊이 훑으면 AppData 등까지 돈다.
+# 재귀 함수 + 배열 append 만 써서 macOS 기본 bash 3.2 에서도 돈다 (연상배열 금지, 아래 참조).
+_scan_repos() { # $1=폴더 $2=남은 깊이 $3=1 이면 루트 바로 아래
+  local d
+  for d in "$1"/*/; do
+    d="${d%/}"
+    [ -d "$d" ] || continue
+    [ "${d##*/}" = "node_modules" ] && continue
+    # 링크는 따라 내려가지 않는다 — 루트 밖을 가리킬 수 있다. 루트 바로 아래의 레포 링크만
+    # 종전처럼 담는다 (묶음 폴더 안의 링크는 레포여도 담지 않는다)
+    if [ -L "$d" ]; then
+      [ "$3" = 1 ] && [ -d "$d/.git" ] && REPOS+=("$d")
+      continue
+    fi
+    if [ -d "$d/.git" ]; then
+      REPOS+=("$d")
+    elif [ -e "$d/.git" ]; then
+      # .git 이 파일(연결 워크트리·서브모듈)이면 레포 안이다
+      continue
+    elif [ "$2" -gt 1 ]; then
+      # 상위 폴더를 루트로 줬어도 홈 · 마켓 폴더에 닿으면 거기서부터는 1단계만
+      case "$(_dir_id "$d")" in
+        "$_home_id"|"$_mkt_id") _scan_repos "$d" 1 0 ;;
+        *) _scan_repos "$d" $(( $2 - 1 )) 0 ;;
+      esac
+    fi
+  done
+}
+# 홈 판정은 글자가 아니라 폴더 정체(device:inode, 아래 중복 제거와 같은 방식)로 — 실측(ROG):
+# GIT_ROOTS 에 홈이 `C:/Users/user` 로, $HOME 은 `/c/Users/user` 로 들어 있어 글자 비교가
+# 빗나가 홈을 3단계까지 훑었다. 대소문자만 다른 경로·링크로 들어온 경로도 같이 잡는다.
+_dir_id() { stat -L -c '%d:%i' "$1" 2>/dev/null || stat -L -f '%d:%i' "$1" 2>/dev/null; }
+_home_id=$(_dir_id "$HOME")
+_mkt_id=$(_dir_id "$HOME/.claude/plugins/marketplaces")
 REPOS=()
 for root in "${ROOTS[@]}"; do
   [ -d "$root" ] || continue
-  # 루트 자체가 repo일 수도 있음
+  # 루트 자체가 repo일 수도 있음 — 그러면 그 안은 훑지 않던 종전처럼 1단계만
   if [ -d "$root/.git" ]; then
     REPOS+=("$root")
   fi
-  for d in "$root"/*/; do
-    [ -d "$d/.git" ] && REPOS+=("${d%/}")
-  done
+  _rid=$(_dir_id "$root")
+  if [ -n "$_rid" ] && { [ "$_rid" = "$_home_id" ] || [ "$_rid" = "$_mkt_id" ]; }; then
+    _depth=1
+  else
+    _depth=3
+  fi
+  [ -e "$root/.git" ] && _depth=1
+  _scan_repos "$root" "$_depth" 1
 done
 
 # 중복 제거 — device:inode 로 dedup 하여 Windows 케이스 무차별 / 심볼릭 링크
@@ -79,7 +122,7 @@ done
 _dedup=()
 _seen_ids=$'\n'
 for p in "${REPOS[@]}"; do
-  id=$(stat -c '%d:%i' "$p" 2>/dev/null || stat -f '%d:%i' "$p" 2>/dev/null || echo "$p")
+  id=$(stat -L -c '%d:%i' "$p" 2>/dev/null || stat -L -f '%d:%i' "$p" 2>/dev/null || echo "$p")
   _idkey=$'\n'"$id"$'\n'
   case "$_seen_ids" in
     *"$_idkey"*) ;;
