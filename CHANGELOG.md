@@ -1,3 +1,32 @@
+## [3.58.0] - 2026-12-05
+
+**`/cu` 가 스킬과 플러그인을 싹 찾아 올린다.** 대표 질문(2026-12-05): *"/cu 를 하면 tools 에 있는 거랑 플러그인이랑 싹 다 찾아서 update 하게끔 설계가 안 되어 있지?"* — 실측: `/cu` 가 「플러그인 30개 최신」이라 했지만 마켓 8곳이 뒤처져 있었고(마켓 사본만 읽음), 개인 스킬 저장소의 스킬 4개가 낡았는데 아예 보지 않았다.
+
+### Added (v3.58.0)
+
+- **마켓 갱신** — 스캔 첫머리에 마켓마다 `claude plugin marketplace update <이름> --json`. 갱신에 실패한 마켓의 플러그인은 옛 목록으로 「최신」이라 하지 않는다(needs_update null + `source_errors`). 여러 범위에 설치된 플러그인은 범위마다(`plugin:<name@mkt>#<scope>[:<projectPath>]`).
+- **`skillrepo`** — `~/.claude/skills` · `~/.codex/skills` · `~/.agents/skills` 의 링크가 가리키는 git 저장소와, 그 저장소가 무시하는 바로 아래 독립 저장소(받아 둔 남의 저장소). 검사한 커밋으로 고정해 fast-forward 만. 수정 중 · 앞섬 · 분리 HEAD · 하위 모듈 · 무시된 로컬 파일을 덮을 변경은 보류.
+- **`uv`** — git 설치는 설치 기록(direct_url.json)의 커밋 대 원격, PyPI 설치는 PyPI 최신판. 판 · 리비전 고정은 보류.
+- **`skillcopy`** — 사본 폴더의 `.upstream.json`(git · path · ref? · synced · pairs?)으로 복사본 스킬을 원본과 비교·갱신. 짝 프로그램을 같은 위험도 규칙으로 먼저 올리고 확인된 뒤에만, 쓰기는 미리 검증해 한꺼번에(실패 · Ctrl-C 면 되돌림 · 임시 파일 바꿔치기로 하드링크 보호). 손으로 고친 사본 · 사본 전용 파일과 겹침 · 사본 안 링크 · 이상한 이름 · 대소문자 겹침은 보류. 원본에서 사라진 파일은 지우지 않는다.
+- **`links`** — 플러그인 캐시의 옛 판을 가리키는 스킬 링크를 설치된 판으로 다시 건다(플러그인 올리기 직후에도). 새 판에 없으면 걷고, 실패하면 원래 링크로 되돌린다.
+- **`cu.py report <after.json>`** — 실행 전 스냅샷 · 실행 기록(`~/.claude/lens/cu-last-run.json`) · 재스캔을 맞대어 upgraded / failed / held / unchanged.
+
+### Changed (v3.58.0)
+
+- 스캔 출력 순서 고정(cli → plugin → skillrepo → uv → skillcopy → links → winget → npm → vscode → pip → brew). 실행 순간 보류 사유로 거부하면 종료 코드 3(+ 수동 명령), 하위 패키지 관리자의 종료 코드는 0/1 로 정규화.
+- npm 전역 설치의 설치 스크립트 차단을 실행 파일(`npm prefix -g` 아래)로 확인 — 실패면 1 + `--allow-scripts` 명령 안내(자동 허용 안 함).
+- 캐시 옛 판은 건드리지 않는다 — Claude Code 가 `.orphaned_at` 표시 14일 뒤 스스로 지운다(공식 문서).
+
+### Verification (v3.58.0)
+
+- 시험 `scripts/cu.test.py` 137/137(새 66개) · macmini Python 3.9.6 import · OMEN 실측: 자동 6건(Tools/astryx 당기기 · uv 3 · hypit 사본 · VS Code) 전부 올라감, 재스캔 올릴 것 0 · 옛 판/깨진 링크 0 · 소스 오류 0.
+- Supervisor 검토 합격(91~93) · Codex 교차 리뷰 반복 5회 지적 43건 반영.
+
+### Known limits (v3.58.0)
+
+- Codex 마지막 참고 리뷰의 남은 지적 5건은 다음 판 과제: 무시된 파일이 든 폴더가 원격에서 파일로 바뀌는 경우 · 원본 받는 도중 로컬 변경 재검사 · 원본의 심볼릭 링크·하위 모듈 항목을 조용히 빼는 것 · 범위 정리로 플러그인 id 가 바뀌면 report 가 전후를 못 잇는 것 · 무관한 링크 재지정 실패가 다른 플러그인 결과에 섞이는 것.
+- 스캔이 마켓 26곳 갱신으로 약 3분 걸린다.
+
 ## [3.57.2] - 2026-12-04
 
 ### Added (v3.57.2)

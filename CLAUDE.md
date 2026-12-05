@@ -4,8 +4,9 @@ Plan-first execution engine for Claude Code: plan with /cp, build in parallel wi
 
 ## Version
 
-- Current: **v3.57.2**
-- Updated: 2026-12-04
+- Current: **v3.58.0**
+- Updated: 2026-12-05
+- v3.58.0 feat: **`/cu` 가 스킬·마켓플레이스·uv 도구까지 찾아 올린다** — 스캔 첫머리 마켓별 갱신(실패 마켓은 「확인 못 함」) · 범위별 플러그인 · 새 소스 `skillrepo`(스킬 링크가 가리키는 저장소 + 받아 둔 하위 저장소, ff 만) · `uv` · `skillcopy`(`.upstream.json` 원본 표시로 복사본 갱신, 짝 먼저 · 미리 검증 후 한꺼번에 · 되돌림) · `links`(옛 판 링크 재지정) · `report` 명령. 대표 질문 *"/cu 를 하면 tools 에 있는 거랑 플러그인이랑 싹 다 찾아서 update 하게끔 설계가 안 되어 있지?"*(2026-12-05). 시험 137/137 · OMEN 실측 재스캔 0.
 - v3.57.2 fix: **Claude Code 2.1.334+ 에서 계획서 페이지 답을 다시 받는다** — 2.1.334 부터 이 로그인은 내장 `Artifact` · `ArtifactComments` 가 막히고 `claude-artifacts` MCP 로 바뀌어(로컬 세션은 페이지 답으로 깨워지지 않음 · 페이지가 올린 답은 `read_comments` 에 안 보임) 답이 사라졌다. `/cp` · `/ct` MCP 레인: 발행 뒤 `declare_capabilities {comments:{}}` · 1분 주기 확인(`CronCreate`)으로 `read_all_comments` · 질문 블록은 못 보내면 일반 댓글(`lensCpDeliver`). 시험 cp-questions 14/14 · plan-coverage 110/110.
 - v3.57.1 fix: **`/cs` 가 묶음 폴더 안 레포까지 동기화한다** — 작업 루트는 최대 3단계(레포를 만나면 멈춤 · node_modules · 숨김 · 묶음 안 링크 · `.git` 파일 폴더 제외), 홈 · 마켓 · 워크트리 루트는 1단계, 홈 판정은 device:inode(ROG 실측: `GIT_ROOTS` 의 `C:/Users/user` 와 `$HOME` 의 `/c/Users/user` 불일치로 홈을 3단계까지 훑던 것을 배포 전에 잡음), 중복 제거 `stat -L`. 대표 질문 *"cs가 … 폴더를 그룹한 것의 하위 폴더는 못본다고 하는데. 맞아?"*(2026-12-04). 테스트 `tests/test_git_sync.sh` 122/122 · ROG 받기 전용 71/71.
 - v3.57.0 feat: **스프린트 모드 `/cm`** — `/ct` 관제를 켜 두는 모드로: 보드 · 분야 표 · 확인 주기 · 확인 프롬프트를 기록하고(`lib/sprint-mode.js`), 세션 시작 훅이 재시작 · 요약 · 분기 뒤 역할 블록을 다시 넣는다. `/ct` 절차는 그대로. 대표 지시 *"이건 스프린트 같은 모드잖아"*(2026-11-29).
