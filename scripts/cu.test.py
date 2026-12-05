@@ -3143,6 +3143,69 @@ def test_pair_cli_claude_is_resolved():
 
 test("cu: pair cli:claude is looked up in the cli source (not always held)", test_pair_cli_claude_is_resolved)
 
+
+# --- 12-05 다른 PC 실측에서 나온 것 ------------------------------------------
+def test_brew_runtime_tokens_and_downgrade_hold():
+    # brew 런타임은 짧은 이름(node·ruby)으로 나온다 — 부분 일치 목록으로는 auto 로 샜다
+    for name in ("node", "node@22", "ruby", "deno"):
+        risk, reason = _risk("brew", name, "26.9.0", "26.14.0", True, set())
+        assert risk == "hold" and "런타임" in reason, (name, risk, reason)
+    # 토큰 일치라 이름에 node 가 들어 있다고 다 잡지 않는다
+    assert _risk("brew", "nodenv", "1.0", "1.1", True, set())[0] == "auto"
+    # brew 는 낮은 판도 outdated 로 낸다 — 올리면 내려간다
+    risk, reason = _risk("brew", "openssl@3", "3.6.4", "3.5.10", True, set())
+    assert risk == "hold" and "낮음" in reason, (risk, reason)
+    assert _risk("brew", "merve", "1.2.2_3", "1.2.2_6", True, set())[0] == "auto"
+
+
+test("cu: brew runtimes (node/ruby) and downgrades are hold, not auto",
+     test_brew_runtime_tokens_and_downgrade_hold)
+
+
+def test_unresolvable_skill_link_does_not_kill_scan():
+    with _fake_home() as (root, home):
+        (home / ".claude/skills/ok").mkdir()
+        (home / ".claude/skills/bad").mkdir()
+        real = os.path.realpath
+
+        def flaky(p, *a, **k):
+            if os.path.basename(str(p)) == "bad":
+                raise OSError(448, "untrusted mount point")
+            return real(p, *a, **k)
+
+        with mock.patch.object(cu.os.path, "realpath", side_effect=flaky):
+            names = [e.name for e, _r in cu._skill_entries()]
+            items, err = cu.scan_skillrepo()
+        assert names == ["ok"], names
+        assert err is None and items == [], (items, err)
+
+
+test("cu: a skill link Windows refuses to follow (WinError 448) is skipped, scan survives",
+     test_unresolvable_skill_link_does_not_kill_scan)
+
+
+def test_marketplace_refresh_without_json_flag():
+    with _fake_home() as (root, home):
+        _write_json(cu.PLUGINS_DIR / "known_marketplaces.json", {"m1": {}, "m2": {}, "m3": {}})
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append(cmd[4:])
+            if "--json" in cmd:
+                return 1, "", "error: unknown option '--json'"
+            return (1, "", "auth expired") if cmd[4] == "m3" else (0, "ok", "")
+
+        with mock.patch.object(cu, "run", side_effect=fake_run):
+            failed, errors = cu.refresh_marketplaces()
+        # 옛 CLI 는 --json 을 한 번만 시도하고 그 뒤로는 빼고 부른다
+        assert calls == [["m1", "--json"], ["m1"], ["m2"], ["m3"]], calls
+        assert failed == {"m3"}, failed
+        assert [e["source"] for e in errors] == ["marketplace:m3"], errors
+
+
+test("cu: old Claude Code without --json still refreshes marketplaces (exit code decides)",
+     test_marketplace_refresh_without_json_flag)
+
 # =========================================================================
 total = passed + failed
 print(f"\n{passed}/{total} passed" + (f", {failed} FAILED" if failed else ""))

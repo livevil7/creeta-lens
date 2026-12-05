@@ -101,6 +101,10 @@ HOLD_KEYWORDS = (
     "vcredist", "microsoft.edge", "microsoft.teams",  # 시스템 구성요소
 )
 
+# id 토큰 정확 일치(소문자) — 짧은 런타임 이름 → hold. brew 는 `node`·`ruby` 로
+# 나와 위 부분 일치로는 못 잡는다(12-05 macmini: brew node 26.9→26.14 가 auto 였다)
+HOLD_TOKENS = {"node", "ruby", "deno", "go", "perl", "php"}
+
 # id 토큰 정확 일치(소문자) — 데이터 디렉터리 보유 SW·드라이버류 → never
 # 부분 일치를 쓰면 "redis" ⊂ "vcredist" 오매칭으로 엉뚱한 항목이 영구 제외된다
 NEVER_KEYWORDS = (
@@ -263,7 +267,7 @@ def classify_risk(source, pkg_id, installed, latest, elevated, user_scope_ids):
             return ("never", "winget 자신 — 업그레이드 중 winget 호출 불안정")
         if _never_token_hit(pkg_id):
             return ("never", "데이터 디렉터리 보유/드라이버류 — 자동 갱신 영구 제외")
-        if any(k in low for k in HOLD_KEYWORDS):
+        if any(k in low for k in HOLD_KEYWORDS) or HOLD_TOKENS & set(re.split(r"[^a-z0-9]+", low)):
             return ("hold", "언어 런타임·시스템 구성요소")
         if source == "winget" and not elevated and pkg_id not in (user_scope_ids or set()):
             return ("hold", "관리자 권한 필요 (머신 스코프 패키지 + 비승격 셸)")
@@ -271,6 +275,10 @@ def classify_risk(source, pkg_id, installed, latest, elevated, user_scope_ids):
         return ("hold", "버전 파싱 불가 — 보수적 보류")
     if is_major_jump(installed, latest):
         return ("hold", "메이저 버전 점프")
+    # brew 는 설치판보다 낮은 판도 outdated 로 낸다(12-05 openssl@3 3.6.4 → 3.5.10) — 올리면 내려간다
+    a, b = (tuple(int(x) for x in re.findall(r"\d+", str(v))) for v in (installed, latest))
+    if a and b and b < a:
+        return ("hold", "새 판이 설치판보다 낮음 — 내려가는 변경")
     return ("auto", None)
 
 
@@ -696,7 +704,13 @@ def _skill_entries():
         except OSError:
             continue
         for e in kids:
-            yield e, Path(os.path.realpath(e))
+            try:
+                real = os.path.realpath(e)
+            except OSError:
+                # 따라갈 수 없는 링크(12-05 win002 관리자 ssh: WinError 448 신뢰 안 되는 탑재 지점)
+                # 하나 때문에 스캔 전체가 죽지 않게 — 따라갈 수 없으면 /cu 가 할 일도 없다
+                continue
+            yield e, Path(real)
 
 
 def _norm(p):
@@ -1386,9 +1400,14 @@ def refresh_marketplaces():
     except (OSError, ValueError):
         return set(), []
     failed, errors = set(), []
+    flag = ["--json"]
     for name in names:
-        rc, out, err = run(["claude", "plugin", "marketplace", "update", name, "--json"],
+        rc, out, err = run(["claude", "plugin", "marketplace", "update", name] + flag,
                            timeout=60)
+        if flag and rc != 0 and "unknown option '--json'" in (err + out):
+            # 옛 Claude Code(12-05 2.1.280)엔 --json 이 없다 — 종료코드로만 판정
+            flag = []
+            rc, out, err = run(["claude", "plugin", "marketplace", "update", name], timeout=60)
         try:
             res = json.loads(out.splitlines()[-1]) if out else {}
         except ValueError:
