@@ -1,4 +1,4 @@
-# Lens v3.58.0
+# Lens v3.58.1
 
 **Never wonder which plugin to use again.**
 
