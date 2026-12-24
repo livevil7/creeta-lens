@@ -5,7 +5,7 @@
 ### Added (v3.59.0)
 
 - **`scripts/pick-reviewer.js`** — 부를 때마다 Codex 와 AGY(Gemini 구독)의 남은 양(주간·5시간 중 적은 쪽)을 직접 읽어 순위를 낸다. 못 읽은 쪽은 뒤, 0% 는 뺀다(Codex 는 한도를 넘기면 유료 크레딧을 쓴다).
-- **AGY 검토 레인** — `codex-review.sh --engine agy`. 읽기만 하는 plan 모드, 같은 diff·프롬프트·판정 형식.
+- **AGY 검토 레인** — `codex-review.sh --engine agy`. 거부 규칙으로 읽기만 하게 막음(쓰기 · 명령 · 주소 열기), 같은 diff·프롬프트·판정 형식.
 - `cross-verify.sh --lanes auto`(리뷰 기본값) — `PICK` 줄을 내고, 고른 쪽이 실행되지 않으면 남은 시간 안에서 다른 쪽으로 넘긴다(`SWITCH` 줄).
 
 ### Removed (v3.59.0)
@@ -17,7 +17,11 @@
 ### Verification (v3.59.0)
 
 - `scripts/pick-reviewer.test.js` 13/13 · `tests/test_cross_verify.sh` 29/29 · `tests/test_codex_review.sh` 21/21.
-- 실제 실행(ROG): 남은 양 AGY 32% · Codex 4% → AGY 선택, 238초에 지적 4건. 그중 진짜 결함 2건(잔량 조회가 멈추면 프로세스가 남는 것 · 넘길 때 제한 시간 초과)을 고쳤다.
+- 실제 실행(ROG): 남은 양 AGY 32% · Codex 4% → AGY 선택, 238초에 지적 4건. 2회째 다시 4건. 그중 진짜 결함(잔량 조회 프로세스가 남는 것 · 넘길 때 제한 시간 초과 · AGY 읽기 전용이 강제되지 않던 것)을 고쳤다.
+
+### Fixed (v3.59.0)
+
+- 관제판 `templates/ct-board.html` 의 질문 블록이 v3.57.2 이전 것이던 것 — `cp-questions.html` 원문으로 다시 붙임.
 
 ## [3.58.1] - 2026-12-05
 

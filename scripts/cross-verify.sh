@@ -162,13 +162,14 @@ launch
 # The picked engine could not run at all (no CLI, no login, limit hit): ask the
 # other one, inside what is left of the same time limit.
 if [ -n "$SPARE" ] && [ "$(cat "${LANE_RCF[0]}" 2>/dev/null)" = "2" ]; then
-  echo "SWITCH $LANES unavailable -> $SPARE (${LANE_OUTF[0]}.stderr.log)"
-  rm -f "${LANE_RCF[0]}"
   left=$(( TIMEOUT - ($(date +%s) - ${LANE_START[0]}) ))
-  [ "$left" -ge 60 ] || left=60
-  TIMEOUT="$left"
-  LANES="$SPARE"
-  launch
+  if [ "$left" -ge 60 ]; then
+    echo "SWITCH $LANES unavailable -> $SPARE (${LANE_OUTF[0]}.stderr.log)"
+    rm -f "${LANE_RCF[0]}"
+    TIMEOUT="$left"
+    LANES="$SPARE"
+    launch
+  fi
 fi
 
 # ── Read each lane's verdict ─────────────────────────────

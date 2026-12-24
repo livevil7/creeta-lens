@@ -240,11 +240,13 @@ if [ "$MODE" = "review" ]; then
 
   if [ "$ENGINE" = "agy" ]; then
     # Same stdin rule as codex below: one stream-json line, never argv.
-    # plan mode + sandbox: agy may read the repo but not write to it or run
-    # commands (checked 2026-12-24 with a prompt that asked for both).
+    # The deny rules are what makes this read-only. plan mode only asks: without
+    # it agy wrote files and ran commands on request (measured 2026-12-24); with
+    # these rules every write, edit, command and URL call was refused.
+    AGY_DENY='{"permissions":{"deny":["write_file(*)","command(*)","read_url(*)","execute_url(*)","mcp(*)"]}}'
     REQ="$(mktemp "${TMPDIR:-/tmp}/agy_req_XXXXXX.json")"
     node -e 'process.stdout.write(JSON.stringify({event:"user",message:{role:"user",content:require("fs").readFileSync(0,"utf8")}})+"\n")' < "$PROMPT" > "$REQ"
-    "$TIMEOUT_CMD" "$TIMEOUT" agy --mode plan --sandbox ${MODEL_ARG[@]+"${MODEL_ARG[@]}"} \
+    "$TIMEOUT_CMD" "$TIMEOUT" agy --mode plan --sandbox --settings "$AGY_DENY" ${MODEL_ARG[@]+"${MODEL_ARG[@]}"} \
       --json-schema "$(cat "$SCHEMA")" --input-format stream-json --output-format stream-json \
       < "$REQ" > "$REQ.out" 2>>"$LOG"
     rc=$?

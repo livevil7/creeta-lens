@@ -288,7 +288,7 @@ Pre-mortem 은 repo 무관(`--skip-git-repo-check`)이지만, **조사·코드�
 `codex-review.sh --engine agy`. 같은 diff · 같은 프롬프트 · 같은 판정 형식이고 부르는 CLI 만 다르다.
 
 - 입력은 stdin 의 stream-json 한 줄(`{"event":"user","message":{…}}`). 실측 2026-12-24: 238KB 를 18초에 판정.
-- `--mode plan --sandbox` = 읽기만. 파일 쓰기와 명령 실행을 시켜 보니 둘 다 하지 않았다.
+- **읽기 전용은 `--settings` 의 거부 규칙이 만든다.** `--mode plan` 은 안내일 뿐이다 — 거부 규칙도 plan 도 없이 시키니 파일을 쓰고 명령을 실행했다(2026-12-24 실측). 거부 규칙을 넣으면 쓰기 · 수정 · 명령 · 주소 열기가 전부 막혔다. 남는 것: 레포 읽기와 Google 검색(`search_web`) — 아래 「읽기 노출」과 같은 수용 리스크.
 - 부르기 전에 `agy login --status` 를 본다 — 로그인이 없으면 브라우저를 띄우고 기다린다.
 - 로그인이 파일로 저장된 PC(ssh · 서버 · ROG)는 `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` 이 있어야 읽는다. 파일이 있으면 스크립트가 켠다.
 

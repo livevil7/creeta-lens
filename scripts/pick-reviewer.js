@@ -20,13 +20,19 @@ function run(cmd, args, input, done) {
     const p = WIN ? spawn([cmd, ...args].join(' '), { shell: true, stdio: ['pipe', 'pipe', 'ignore'] })
                   : spawn(cmd, args, { stdio: ['pipe', 'pipe', 'ignore'] });
     let out = '';
-    const finish = (v) => { clearTimeout(t); p.stdin.end(); resolve(v); };
-    const t = setTimeout(() => {
-      finish(null);
+    let over = false;
+    const finish = (v) => {
+      if (over) return;
+      over = true;
+      clearTimeout(t);
       // On Windows p is the shell; kill what it started too.
-      if (WIN) spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { stdio: 'ignore' });
-      else p.kill('SIGKILL');
-    }, LIMIT_MS);
+      if (p.pid && p.exitCode === null) {
+        if (WIN) spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { stdio: 'ignore' });
+        else p.kill('SIGKILL');
+      }
+      resolve(v);
+    };
+    const t = setTimeout(() => finish(null), LIMIT_MS);
     p.on('error', () => finish(null));
     p.stdin.on('error', () => {});
     p.stdout.on('data', (d) => { out += d; const v = done(out, false); if (v !== undefined) finish(v); });
@@ -71,7 +77,6 @@ async function main() {
   ]);
   const left = { codex, agy };
   for (const [k, v] of Object.entries(left)) if (v === 0) console.error(`${k} has nothing left — skipped`);
-  // Exit instead of waiting for a child that ignores its closed stdin.
   const text = rank(left).map(([k, v]) => `${k} ${v === null ? '?' : v}\n`).join('');
   process.stdout.write(text, () => process.exit(0));
 }
