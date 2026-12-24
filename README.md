@@ -1,4 +1,4 @@
-# Lens v3.59.0
+# Lens v3.60.0
 
 **Never wonder which plugin to use again.**
 
@@ -86,7 +86,7 @@ Leader → Workers (parallel) → Supervisor → QA Verification → Final Repor
 
 Key behaviors:
 - **Works on ANY task** — not limited to installed skills or plugins
-- **Cross review by whichever subscription has room (v3.59)** — Claude does all the work; a different vendor only reviews it. Each run reads what is left on Codex and AGY (Gemini) and calls the one with more, falling back to the other if it cannot run.
+- **Cross review by whichever subscription has room (v3.59)** — Claude does all the work; a different vendor only reviews it. Each run reads what is left on Codex and AGY (Gemini) and calls the one with more, falling back to the other if it cannot run. `/cp` picks its outside opinion the same way.
 - **Mandatory user approval** — the Leader presents a work plan and waits for your approval before Workers execute
 - **Max 5 iteration feedback loop** — Supervisor can send work back to Workers up to 5 times until quality standards are met
 

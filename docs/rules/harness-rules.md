@@ -334,7 +334,7 @@ Lens 기존 설계와 원문 원칙이 충돌해 보인 3건의 심사 결과. (
 - **외부 모델은 검토만 한다 — 양보 불가.** 코드를 쓴 엔진은 자기 코드의 독립 검토자일 수 없다.
 - **고르는 것은 스크립트다.** `scripts/pick-reviewer.js` 가 부를 때마다 두 구독의 남은 양을 직접 읽는다(Codex = `codex app-server` 의 `account/rateLimits/read`, AGY = `agy usage --json`). 남은 양 = 주간·5시간 중 적은 쪽. 많이 남은 쪽이 먼저, 못 읽은 쪽은 뒤, **0% 는 뺀다**(Codex 는 한도를 넘기면 유료 크레딧을 쓴다).
 - **고른 쪽이 실행되지 않으면 다른 쪽으로 한 번 넘긴다**(종료 코드 2 — 미설치·미로그인·한도). 시간 초과는 넘기지 않는다. 둘 다 안 되면 `UNVERIFIED` 이고 통과가 아니다.
-- **범위**: `cross-verify.sh --mode review`. `/cp` 의 자유 질문(`--mode prompt`)은 Codex 그대로다.
+- **범위**: `cross-verify.sh` 전부 — `/cc` 교차 검토와 `/cp` 의 독립 조사 · 사전 점검 · deep 협의(v3.60, 대표 2026-12-24 *"응 /cp도 잔량 보고 고르게 바꿔"*). `/cp` 의 조사 에이전트도 Claude 다. 자유 질문에서 AGY 는 plan 모드 없이 거부 규칙만으로 읽기 전용이다(plan 모드는 답 대신 계획서를 쓰려 한다).
 - **모델 이름을 박지 않는다.** Codex 는 모델 캐시 priority 1, AGY 는 `agy models` 에서 effort 가 맞는 첫 Gemini 모델.
 
 #### 4.9.1 Jev 레인 — 판별 전용 (v3.51)

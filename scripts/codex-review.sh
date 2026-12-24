@@ -31,7 +31,7 @@
 #   --timeout SEC         here 300 · cross-verify 420
 #   --effort LEVEL        default high
 #   --engine codex|agy    here only: who reads the prompt (default codex). agy =
-#                         Antigravity CLI (Gemini subscription), plan mode, review only
+#                         Antigravity CLI (Gemini subscription)
 #   (cross-verify only: --tag NAME · --plan MD · --lanes codex · --dir = --out)
 #
 # Review scope (v3.48.0): the owner's rule is "always commit", so a review that
@@ -58,8 +58,8 @@
 #   * a bounded review prompt — see the review branch below.
 #
 # The exit code is the whole interface: this script never decides whether a
-# missing Codex is fatal. /cp default and /cc degrade on 2; /cp deep must stop
-# and report (deep delta D2). Encoding that policy here would flatten the two.
+# missing engine is fatal. /cp default and /cc degrade on 2; /cp deep must stop
+# and report when neither engine ran (deep delta D2). Encoding that policy here would flatten the two.
 
 set -uo pipefail
 
@@ -85,9 +85,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-case "$ENGINE:$MODE" in
-  codex:*|agy:review) ;;
-  *) echo "unsupported: --engine $ENGINE --mode $MODE" >&2; exit 1 ;;
+case "$ENGINE" in
+  codex|agy) ;;
+  *) echo "unknown engine: $ENGINE (want codex or agy)" >&2; exit 1 ;;
 esac
 [ "$MODE" = "prompt" ] && [ -z "$PROMPT_FILE" ] && { echo "--mode prompt needs --prompt-file" >&2; exit 1; }
 
@@ -164,6 +164,29 @@ try{
 fi
 [ ${#MODEL_ARG[@]} -eq 0 ] && echo "⚠️ 모델 resolver 실패 — $ENGINE 기본 모델로 진행" >&2
 
+# One AGY turn: prompt file in, answer in $OUT, exit code in $rc.
+# Same stdin rule as codex below: one stream-json line, never argv.
+# The deny rules are what makes this read-only. plan mode only asks: without it
+# agy wrote files and ran commands on request (measured 2026-12-24); with these
+# rules every write, edit, command and URL call was refused.
+AGY_DENY='{"permissions":{"deny":["write_file(*)","command(*)","read_url(*)","execute_url(*)","mcp(*)"]}}'
+run_agy() { # $1=prompt file, rest = extra agy flags
+  local req; req="$(mktemp "${TMPDIR:-/tmp}/agy_req_XXXXXX.json")"
+  node -e 'process.stdout.write(JSON.stringify({event:"user",message:{role:"user",content:require("fs").readFileSync(0,"utf8")}})+"\n")' < "$1" > "$req"
+  shift
+  "$TIMEOUT_CMD" "$TIMEOUT" agy --sandbox --settings "$AGY_DENY" ${MODEL_ARG[@]+"${MODEL_ARG[@]}"} "$@" \
+    --input-format stream-json --output-format stream-json < "$req" > "$req.out" 2>>"$LOG"
+  rc=$?
+  # Keep only the final answer. No result event = nothing written = not a vote.
+  node -e '
+let r=null;
+for(const l of require("fs").readFileSync(0,"utf8").split("\n")){ try{ const o=JSON.parse(l); if(o.event==="result") r=o.result; }catch{} }
+const a=r&&r.status==="SUCCESS"&&(process.argv[1]==="review"?r.structured_output&&JSON.stringify(r.structured_output):r.response);
+if(a) process.stdout.write(a);
+else { console.error("agy: "+((r&&r.error)||"no result")); process.exit(1); }' "$MODE" < "$req.out" > "$OUT" 2>>"$LOG" || [ $rc -ne 0 ] || rc=1
+  rm -f "$req" "$req.out"
+}
+
 # ── 3. Run ───────────────────────────────────────────────
 : > "$OUT"
 rc=0
@@ -239,24 +262,7 @@ if [ "$MODE" = "review" ]; then
   } > "$PROMPT"
 
   if [ "$ENGINE" = "agy" ]; then
-    # Same stdin rule as codex below: one stream-json line, never argv.
-    # The deny rules are what makes this read-only. plan mode only asks: without
-    # it agy wrote files and ran commands on request (measured 2026-12-24); with
-    # these rules every write, edit, command and URL call was refused.
-    AGY_DENY='{"permissions":{"deny":["write_file(*)","command(*)","read_url(*)","execute_url(*)","mcp(*)"]}}'
-    REQ="$(mktemp "${TMPDIR:-/tmp}/agy_req_XXXXXX.json")"
-    node -e 'process.stdout.write(JSON.stringify({event:"user",message:{role:"user",content:require("fs").readFileSync(0,"utf8")}})+"\n")' < "$PROMPT" > "$REQ"
-    "$TIMEOUT_CMD" "$TIMEOUT" agy --mode plan --sandbox --settings "$AGY_DENY" ${MODEL_ARG[@]+"${MODEL_ARG[@]}"} \
-      --json-schema "$(cat "$SCHEMA")" --input-format stream-json --output-format stream-json \
-      < "$REQ" > "$REQ.out" 2>>"$LOG"
-    rc=$?
-    # Keep only the verdict object. No result event = nothing written = not a vote.
-    node -e '
-let r=null;
-for(const l of require("fs").readFileSync(0,"utf8").split("\n")){ try{ const o=JSON.parse(l); if(o.event==="result") r=o.result; }catch{} }
-if(r&&r.status==="SUCCESS"&&r.structured_output) process.stdout.write(JSON.stringify(r.structured_output));
-else { console.error("agy: "+((r&&r.error)||"no result")); process.exit(1); }' < "$REQ.out" > "$OUT" 2>>"$LOG" || [ $rc -ne 0 ] || rc=1
-    rm -f "$REQ" "$REQ.out"
+    run_agy "$PROMPT" --mode plan --json-schema "$(cat "$SCHEMA")"
   else
   # -o writes only the final message, so $OUT is the {verdict, high_findings}
   # object itself rather than an event stream the caller would have to mine.
@@ -275,6 +281,9 @@ else { console.error("agy: "+((r&&r.error)||"no result")); process.exit(1); }' <
   rc=$?
   fi
   rm -f "$SCHEMA" "$DIFF" "$PROMPT"
+elif [ "$ENGINE" = "agy" ]; then
+  # No plan mode here: it answers with a plan document instead of the answer.
+  run_agy "$PROMPT_FILE"
 else
   "$TIMEOUT_CMD" "$TIMEOUT" "$CODEX_BIN" exec --skip-git-repo-check -s read-only \
     "${MODEL_ARG[@]}" -c model_reasoning_effort="$EFFORT" -c service_tier=fast \

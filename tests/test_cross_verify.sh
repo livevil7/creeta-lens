@@ -182,8 +182,13 @@ pick_case "많이 남은 Codex 만 부른다" 'codex 80\nagy 32\n' none "codex" 
 pick_case "고른 쪽이 안 되면 다른 쪽으로 넘긴다" 'agy 32\ncodex 4\n' agy "agy codex" PASS
 pick_case "남은 쪽이 하나면 그쪽만, 안 되면 통과가 아니다" 'agy 32\n' agy "agy" UNVERIFIED
 pick_case "둘 다 바닥이면 아무도 안 부르고 통과가 아니다" '' none "" UNVERIFIED
-check "agy 는 자유 질문(prompt) 레인이 아니다" \
-  "! (cd '$TMP' && bash '$CODEX' --mode prompt --engine agy --prompt-file '$TMP/plan.md' --out '$TMP/x' >/dev/null 2>&1)"
+# /cp 의 자유 질문도 같은 순서로 고른다.
+picker 'agy 32\ncodex 4\n'; printf agy > "$TMP/broken"; : > "$TMP/called"
+out="$(cd "$TMP" && bash "$TMP/cross-verify.sh" --mode prompt --tag q --prompt-file "$TMP/plan.md" --out "$TMP/o6" 2>/dev/null)"
+check "prompt 모드도 잔량 순 + 안 되면 다른 쪽" \
+  "[ \"\$(tr '\n' ' ' < '$TMP/called')\" = 'agy codex ' ] && printf '%s' \"\$out\" | grep -q '^VERDICT COLLECTED lanes_ok=1'"
+check "모르는 엔진은 usage 오류" \
+  "! (cd '$TMP' && bash '$CODEX' --mode prompt --engine grok --prompt-file '$TMP/plan.md' --out '$TMP/x' >/dev/null 2>&1)"
 
 echo "== 결과: $pass 통과 / $fail 실패 =="
 [ $fail -eq 0 ]

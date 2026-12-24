@@ -34,10 +34,10 @@
 #   --tag NAME            required — names the output files
 #   --plan MD             read `base:` from the plan's frontmatter as --base
 #                         (an explicit --base wins)
-#   --lanes auto|codex|agy  which lane to run. auto (review default) = the one with
+#   --lanes auto|codex|agy  which lane to run. auto (default) = the one with
 #                         more subscription left (scripts/pick-reviewer.js), and
-#                         the other when that one is unavailable. prompt mode is
-#                         codex only. A missing CLI is reported, never fatal.
+#                         the other when that one is unavailable. A missing CLI is
+#                         reported, never fatal.
 #   --dir DIR             old name of --out (kept for existing callers)
 #
 # v3.48.0: --out was rejected here while codex-review required it (13:29 "--out
@@ -66,7 +66,7 @@ TAG=""
 PROMPT_FILE=""
 TIMEOUT=420
 EFFORT=high
-LANES=""
+LANES=auto
 DIR=".lens/verify"
 BASE=""
 PLAN=""
@@ -89,7 +89,6 @@ done
 
 [ -n "$TAG" ] || { echo "--tag is required (names the output files)" >&2; exit 1; }
 [ "$MODE" = "prompt" ] && [ -z "$PROMPT_FILE" ] && { echo "--mode prompt needs --prompt-file" >&2; exit 1; }
-[ -n "$LANES" ] || { [ "$MODE" = "review" ] && LANES=auto || LANES=codex; }
 mkdir -p "$DIR" || { echo "cannot create $DIR" >&2; exit 1; }
 
 # The plan names its base branch; without it a review right after a commit sees
