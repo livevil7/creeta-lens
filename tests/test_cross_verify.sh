@@ -158,5 +158,32 @@ check "타임아웃: <out>.stderr.log 에 codex stderr 가 남았다" "grep -q '
 check "타임아웃: 레인 결과 파일이 비지 않은 unverified" "grep -q '\"verdict\":\"unverified\"' '$TMP/o4/to-codex.out'"
 
 echo
+echo "== 5. v3.59 — 잔량으로 검토자 고르기 =="
+
+picker() { printf 'process.stdout.write("%s")\n' "$1" > "$TMP/pick-reviewer.js"; }
+cat > "$TMP/codex-review.sh" <<EOF
+#!/usr/bin/env bash
+out="" eng=""
+while [ \$# -gt 0 ]; do
+  [ "\$1" = "--out" ] && out="\$2"; [ "\$1" = "--engine" ] && eng="\$2"; shift
+done
+echo "\$eng" >> "$TMP/called"
+[ "\$eng" = "\$(cat "$TMP/broken" 2>/dev/null)" ] && exit 2
+printf '%s' '{"verdict":"pass","high_findings":[]}' > "\$out"
+EOF
+pick_case() { # $1=desc $2=ranking $3=broken engine $4=engines called $5=VERDICT
+  picker "$2"; printf '%s' "$3" > "$TMP/broken"; : > "$TMP/called"
+  out="$(cd "$TMP" && bash "$TMP/cross-verify.sh" --mode review --tag p --out "$TMP/o5" 2>/dev/null)"
+  got="$(tr '\n' ' ' < "$TMP/called")$(printf '%s\n' "$out" | sed -n 's/^VERDICT \([A-Z]*\).*/\1/p')"
+  if [ "$got" = "${4:+$4 }$5" ]; then ok "$1"; else bad "$1 — 기대 '$4 $5', 실제 '$got'"; fi
+}
+pick_case "많이 남은 AGY 만 부른다" 'agy 32\ncodex 4\n' none "agy" PASS
+pick_case "많이 남은 Codex 만 부른다" 'codex 80\nagy 32\n' none "codex" PASS
+pick_case "고른 쪽이 안 되면 다른 쪽으로 넘긴다" 'agy 32\ncodex 4\n' agy "agy codex" PASS
+pick_case "남은 쪽이 하나면 그쪽만, 안 되면 통과가 아니다" 'agy 32\n' agy "agy" UNVERIFIED
+pick_case "둘 다 바닥이면 아무도 안 부르고 통과가 아니다" '' none "" UNVERIFIED
+check "agy 는 자유 질문(prompt) 레인이 아니다" \
+  "! (cd '$TMP' && bash '$CODEX' --mode prompt --engine agy --prompt-file '$TMP/plan.md' --out '$TMP/x' >/dev/null 2>&1)"
+
 echo "== 결과: $pass 통과 / $fail 실패 =="
 [ $fail -eq 0 ]

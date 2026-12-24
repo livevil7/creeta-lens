@@ -283,6 +283,15 @@ Pre-mortem 은 repo 무관(`--skip-git-repo-check`)이지만, **조사·코드�
 - **붙였던 이유(기록)**: Supervisor 와 Codex 가 둘 다 프론티어 추론 모델이라 겹치는 블라인드 스팟을 벤더가 다른 세 번째 레인으로 메우려 했다. 레인을 다시 붙이려면 `codex-review.sh` 와 같은 플래그·종료 코드 계약의 헬퍼를 만들고 두 스크립트의 `case` 에 한 줄씩 넣는다.
 - **다른 CLI 에도 쓸 교훈(실측)**: 리뷰 레인은 **읽기 전용 툴 허용목록**으로 좁힌다 — 거부목록은 조용히 위험한 툴을 남긴다. 샌드박스 옵션이 읽기 툴까지 깨뜨리면 에이전트가 실패한 호출을 상한까지 재시도한다(Grok `--sandbox strict`: 300초·0바이트 대 해제 시 14초·정상 판정, 2026-09-01). 봉투 형식이 다른 CLI 는 헬퍼가 벗겨서 `{verdict, high_findings}` 한 모양으로 쓴다.
 
+## 8.7 AGY 레인 (v3.59)
+
+`codex-review.sh --engine agy`. 같은 diff · 같은 프롬프트 · 같은 판정 형식이고 부르는 CLI 만 다르다.
+
+- 입력은 stdin 의 stream-json 한 줄(`{"event":"user","message":{…}}`). 실측 2026-12-24: 238KB 를 18초에 판정.
+- `--mode plan --sandbox` = 읽기만. 파일 쓰기와 명령 실행을 시켜 보니 둘 다 하지 않았다.
+- 부르기 전에 `agy login --status` 를 본다 — 로그인이 없으면 브라우저를 띄우고 기다린다.
+- 로그인이 파일로 저장된 PC(ssh · 서버 · ROG)는 `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` 이 있어야 읽는다. 파일이 있으면 스크립트가 켠다.
+
 ### 남은 리스크 — 읽기 노출 (수용, v3.36)
 
 리뷰 대상 diff 는 원리적으로 신뢰할 수 없는 입력이고, Codex 레인은 **읽기 도구는 계속 쥐고 있다.** 따라서 악의적 diff 에 심긴 프롬프트 인젝션이 로컬 파일을 읽어 외부 모델 요청에 실을 여지는 남는다 (`-s read-only` 는 *쓰기*를 막을 뿐 읽기 범위를 좁히지 않는다). 막은 것과 남긴 것을 분명히 해 둔다:
@@ -293,7 +302,7 @@ Pre-mortem 은 repo 무관(`--skip-git-repo-check`)이지만, **조사·코드�
 
 ### 오케스트레이터 — `scripts/cross-verify.sh`
 
-Codex 레인을 띄우고 판정을 읽어 세 종류의 줄로 보고한다. 이게 호출자가 아는 전부다:
+Codex 와 AGY 중 구독이 더 많이 남은 쪽을 골라(v3.59, harness-rules §4.9) 띄우고 판정을 읽어 줄로 보고한다(`PICK` · 전환하면 `SWITCH` · `LANE` · `FINDING` · `VERDICT`). 이게 호출자가 아는 전부다:
 
 ```
 LANE codex status=ok      verdict=fail findings=3 elapsed=256s out=.lens/verify/p45-codex.out

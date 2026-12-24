@@ -4,8 +4,9 @@ Plan-first execution engine for Claude Code: plan with /cp, build in parallel wi
 
 ## Version
 
-- Current: **v3.58.1**
-- Updated: 2026-12-05
+- Current: **v3.59.0**
+- Updated: 2026-12-24
+- v3.59.0 feat: **`/cc` 의 일은 Claude, 교차 검토만 Codex 또는 AGY** — `scripts/pick-reviewer.js` 가 부를 때마다 두 구독의 남은 양을 읽어 많이 남은 쪽을 고르고, 안 되면 다른 쪽으로 넘긴다. 읽기 위임과 `delegate.sh` 는 삭제. 대표 지시 2026-12-24. SoT: `docs/rules/harness-rules.md` §4.9.
 - v3.58.1 fix: **`/cu` 3.58.0 을 다른 PC 에서 처음 돌리자 나온 것 넷** — 따라갈 수 없는 스킬 링크(win002 WinError 448) 하나가 스캔 전체를 죽이던 것 · 옛 Claude Code(2.1.280)에 없는 `marketplace update --json` 으로 마켓 갱신이 전부 실패하던 것 · brew `node`·`ruby` 런타임이 auto 이던 것 · 설치판보다 낮은 판으로의 「올리기」가 auto 이던 것. 시험 140/140.
 - v3.58.0 feat: **`/cu` 가 스킬·마켓플레이스·uv 도구까지 찾아 올린다** — 스캔 첫머리 마켓별 갱신(실패 마켓은 「확인 못 함」) · 범위별 플러그인 · 새 소스 `skillrepo`(스킬 링크가 가리키는 저장소 + 받아 둔 하위 저장소, ff 만) · `uv` · `skillcopy`(`.upstream.json` 원본 표시로 복사본 갱신, 짝 먼저 · 미리 검증 후 한꺼번에 · 되돌림) · `links`(옛 판 링크 재지정) · `report` 명령. 대표 질문 *"/cu 를 하면 tools 에 있는 거랑 플러그인이랑 싹 다 찾아서 update 하게끔 설계가 안 되어 있지?"*(2026-12-05). 시험 137/137 · OMEN 실측 재스캔 0.
 - v3.57.2 fix: **Claude Code 2.1.334+ 에서 계획서 페이지 답을 다시 받는다** — 2.1.334 부터 이 로그인은 내장 `Artifact` · `ArtifactComments` 가 막히고 `claude-artifacts` MCP 로 바뀌어(로컬 세션은 페이지 답으로 깨워지지 않음 · 페이지가 올린 답은 `read_comments` 에 안 보임) 답이 사라졌다. `/cp` · `/ct` MCP 레인: 발행 뒤 `declare_capabilities {comments:{}}` · 1분 주기 확인(`CronCreate`)으로 `read_all_comments` · 질문 블록은 못 보내면 일반 댓글(`lensCpDeliver`). 시험 cp-questions 14/14 · plan-coverage 110/110.
@@ -118,9 +119,9 @@ lens/
 │   └── stop.js                # Stop handler
 ├── scripts/
 │   ├── user-prompt-handler.js # UserPromptSubmit handler
-│   ├── cross-verify.sh        # Phase 4.5 cross review driver (codex lane)
-│   ├── codex-review.sh        # Codex lane (review | prompt) — read-only
-│   ├── delegate.sh            # v3.38 — N read-only tasks fanned out to codex in parallel
+│   ├── cross-verify.sh        # Phase 4.5 cross review driver (codex or agy, by quota left)
+│   ├── codex-review.sh        # Review lane (--engine codex|agy; prompt = codex) — read-only
+│   ├── pick-reviewer.js       # v3.59 — reads what is left on Codex and AGY, ranks them
 │   └── show-report.js         # Records/opens the plan on the user's screen (/cp Phase 4.5: --shown · --check)
 ├── lib/
 │   ├── skill-scanner.js       # Plugin scanner (Skills, MCP, LSP)

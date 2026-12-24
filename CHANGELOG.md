@@ -1,3 +1,24 @@
+## [3.59.0] - 2026-12-24
+
+**`/cc` 의 일은 Claude 가 하고, 교차 검토만 구독이 더 많이 남은 Codex 또는 AGY 가 한다.** 대표 지시(2026-12-24): *"렌즈 /cc는 이제 어떻게 바꿀꺼냐면 codex나 agy로 교차 검토를 시키는걸로 할껀데, 구독하고 있는 토큰 사용잔량을 보고서 여유가 있는 계정으로 진행하게 바꿔놔."*
+
+### Added (v3.59.0)
+
+- **`scripts/pick-reviewer.js`** — 부를 때마다 Codex 와 AGY(Gemini 구독)의 남은 양(주간·5시간 중 적은 쪽)을 직접 읽어 순위를 낸다. 못 읽은 쪽은 뒤, 0% 는 뺀다(Codex 는 한도를 넘기면 유료 크레딧을 쓴다).
+- **AGY 검토 레인** — `codex-review.sh --engine agy`. 읽기만 하는 plan 모드, 같은 diff·프롬프트·판정 형식.
+- `cross-verify.sh --lanes auto`(리뷰 기본값) — `PICK` 줄을 내고, 고른 쪽이 실행되지 않으면 남은 시간 안에서 다른 쪽으로 넘긴다(`SWITCH` 줄).
+
+### Removed (v3.59.0)
+
+- **`/cc` 의 읽기 위임**(v3.38) — 조사·정찰도 Claude 가 한다(정찰은 경량 티어). `scripts/delegate.sh` 와 그 시험 삭제.
+
+`/cp` 의 외부 조사와 사전 점검(`--mode prompt`)은 그대로 Codex 다.
+
+### Verification (v3.59.0)
+
+- `scripts/pick-reviewer.test.js` 13/13 · `tests/test_cross_verify.sh` 29/29 · `tests/test_codex_review.sh` 21/21.
+- 실제 실행(ROG): 남은 양 AGY 32% · Codex 4% → AGY 선택, 238초에 지적 4건. 그중 진짜 결함 2건(잔량 조회가 멈추면 프로세스가 남는 것 · 넘길 때 제한 시간 초과)을 고쳤다.
+
 ## [3.58.1] - 2026-12-05
 
 **`/cu` 3.58.0 을 다른 PC 에서 처음 돌리자 나온 것 넷.** 대표 지시(2026-12-05): *"다른 PC들도 lens 업그레이드하고 /cu 돌려줘"* — sj-rog · macmini · mac-001 · win002 스캔 실측.

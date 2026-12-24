@@ -2,7 +2,8 @@
 # Lens — cross verification driver (v3.36, Grok lane removed v3.41).
 #
 # Lane 1 is the Claude Supervisor, which runs inside the session and needs no
-# plumbing. This script owns the external lane — Codex — and exists so the
+# plumbing. This script owns the external lane — Codex or AGY, whichever
+# subscription has more left right now (v3.59) — and exists so the
 # Leader types one line instead of backgrounding a script, tracking its output
 # path and parsing its verdict format by hand.
 #
@@ -33,8 +34,10 @@
 #   --tag NAME            required — names the output files
 #   --plan MD             read `base:` from the plan's frontmatter as --base
 #                         (an explicit --base wins)
-#   --lanes codex         which lanes to run (default codex; a missing CLI is
-#                         reported as unavailable, never fatal)
+#   --lanes auto|codex|agy  which lane to run. auto (review default) = the one with
+#                         more subscription left (scripts/pick-reviewer.js), and
+#                         the other when that one is unavailable. prompt mode is
+#                         codex only. A missing CLI is reported, never fatal.
 #   --dir DIR             old name of --out (kept for existing callers)
 #
 # v3.48.0: --out was rejected here while codex-review required it (13:29 "--out
@@ -42,7 +45,7 @@
 # diff was empty answered "pass". An empty diff is now `verdict=unverified`
 # and does not vote.
 #
-# Output — one LANE line per lane, one FINDING line per high finding, one VERDICT
+# Output — a PICK line (auto only), one LANE line per lane, one FINDING line per high finding, one VERDICT
 # line. Parse the VERDICT line; read a lane's `out=` file only when you want the
 # detail behind it, and `<out>.stderr.log` when a lane timed out or went down.
 #
@@ -63,7 +66,7 @@ TAG=""
 PROMPT_FILE=""
 TIMEOUT=420
 EFFORT=high
-LANES="codex"
+LANES=""
 DIR=".lens/verify"
 BASE=""
 PLAN=""
@@ -79,13 +82,14 @@ while [ $# -gt 0 ]; do
     --dir|--out)   DIR="${2:-}"; shift 2 ;;
     --base)        BASE="${2:-}"; shift 2 ;;
     --plan)        PLAN="${2:-}"; shift 2 ;;
-    -h|--help)     sed -n '2,55p' "$0"; exit 0 ;;
+    -h|--help)     sed -n '2,58p' "$0"; exit 0 ;;
     *) echo "unknown arg: $1" >&2; exit 1 ;;
   esac
 done
 
 [ -n "$TAG" ] || { echo "--tag is required (names the output files)" >&2; exit 1; }
 [ "$MODE" = "prompt" ] && [ -z "$PROMPT_FILE" ] && { echo "--mode prompt needs --prompt-file" >&2; exit 1; }
+[ -n "$LANES" ] || { [ "$MODE" = "review" ] && LANES=auto || LANES=codex; }
 mkdir -p "$DIR" || { echo "cannot create $DIR" >&2; exit 1; }
 
 # The plan names its base branch; without it a review right after a commit sees
@@ -109,12 +113,21 @@ BASE_ARG=()
 # 무너진다. 실측(2026-09-20): macmini·mac-001 둘 다 /bin/bash 3.2.57 이고
 # mac-001 에는 새 bash 가 없다. 레인 목록은 순서가 고정이므로 같은 순서로
 # 도는 세 루프에 인덱스를 태우면 연상배열이 필요 없다.
+SPARE=""
+if [ "$LANES" = "auto" ]; then
+  ranked="$(node "$HERE/pick-reviewer.js" 2>/dev/null)" || ranked="$(printf 'codex ?\nagy ?')"
+  LANES="$(printf '%s\n' "$ranked" | awk 'NR==1{print $1}')"
+  SPARE="$(printf '%s\n' "$ranked" | awk 'NR==2{print $1}')"
+  echo "PICK ${LANES:-none} left: $(printf '%s\n' "$ranked" | awk '$1{printf "%s%s=%s%%", s, $1, $2; s=" "}')"
+fi
+
 LANE_PID=(); LANE_RCF=(); LANE_OUTF=(); LANE_START=()
+launch() {
 li=0
 for lane in ${LANES//,/ }; do
   case "$lane" in
-    codex) script="$HERE/codex-review.sh" ;;
-    *) echo "unknown lane: $lane (want codex)" >&2; exit 1 ;;
+    codex|agy) script="$HERE/codex-review.sh" ;;
+    *) echo "unknown lane: $lane (want auto, codex or agy)" >&2; exit 1 ;;
   esac
   [ -f "$script" ] || { echo "missing lane script: $script" >&2; exit 1; }
 
@@ -131,11 +144,11 @@ for lane in ${LANES//,/ }; do
   : > "${LANE_OUTF[$li]}.stderr.log"
 
   if [ "$MODE" = "prompt" ]; then
-    ( bash "$script" --mode prompt --prompt-file "$PROMPT_FILE" --out "${LANE_OUTF[$li]}" \
+    ( bash "$script" --mode prompt --engine "$lane" --prompt-file "$PROMPT_FILE" --out "${LANE_OUTF[$li]}" \
         --timeout "$TIMEOUT" --effort "$EFFORT" >/dev/null 2>>"${LANE_OUTF[$li]}.stderr.log" </dev/null
       echo $? > "${LANE_RCF[$li]}" ) &
   else
-    ( bash "$script" --mode review ${BASE_ARG[@]+"${BASE_ARG[@]}"} --out "${LANE_OUTF[$li]}" \
+    ( bash "$script" --mode review --engine "$lane" ${BASE_ARG[@]+"${BASE_ARG[@]}"} --out "${LANE_OUTF[$li]}" \
         --timeout "$TIMEOUT" --effort "$EFFORT" >/dev/null 2>>"${LANE_OUTF[$li]}.stderr.log" </dev/null
       echo $? > "${LANE_RCF[$li]}" ) &
   fi
@@ -144,6 +157,19 @@ for lane in ${LANES//,/ }; do
 done
 
 for p in ${LANE_PID[@]+"${LANE_PID[@]}"}; do wait "$p" 2>/dev/null; done
+}
+launch
+# The picked engine could not run at all (no CLI, no login, limit hit): ask the
+# other one, inside what is left of the same time limit.
+if [ -n "$SPARE" ] && [ "$(cat "${LANE_RCF[0]}" 2>/dev/null)" = "2" ]; then
+  echo "SWITCH $LANES unavailable -> $SPARE (${LANE_OUTF[0]}.stderr.log)"
+  rm -f "${LANE_RCF[0]}"
+  left=$(( TIMEOUT - ($(date +%s) - ${LANE_START[0]}) ))
+  [ "$left" -ge 60 ] || left=60
+  TIMEOUT="$left"
+  LANES="$SPARE"
+  launch
+fi
 
 # ── Read each lane's verdict ─────────────────────────────
 # Both review lanes are supposed to write {verdict, high_findings}, but a lane

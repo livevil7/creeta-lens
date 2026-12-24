@@ -30,6 +30,8 @@
 #                         cross-verify: the lane output folder (default .lens/verify)
 #   --timeout SEC         here 300 · cross-verify 420
 #   --effort LEVEL        default high
+#   --engine codex|agy    here only: who reads the prompt (default codex). agy =
+#                         Antigravity CLI (Gemini subscription), plan mode, review only
 #   (cross-verify only: --tag NAME · --plan MD · --lanes codex · --dir = --out)
 #
 # Review scope (v3.48.0): the owner's rule is "always commit", so a review that
@@ -67,6 +69,7 @@ PROMPT_FILE=""
 TIMEOUT=300
 EFFORT=high
 BASE=""
+ENGINE=codex
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -76,11 +79,16 @@ while [ $# -gt 0 ]; do
     --timeout)     TIMEOUT="${2:-}"; shift 2 ;;
     --effort)      EFFORT="${2:-}"; shift 2 ;;
     --base)        BASE="${2:-}"; shift 2 ;;
-    -h|--help)     sed -n '2,48p' "$0"; exit 0 ;;
+    --engine)      ENGINE="${2:-}"; shift 2 ;;
+    -h|--help)     sed -n '2,50p' "$0"; exit 0 ;;
     *) echo "unknown arg: $1" >&2; exit 1 ;;
   esac
 done
 
+case "$ENGINE:$MODE" in
+  codex:*|agy:review) ;;
+  *) echo "unsupported: --engine $ENGINE --mode $MODE" >&2; exit 1 ;;
+esac
 [ "$MODE" = "prompt" ] && [ -z "$PROMPT_FILE" ] && { echo "--mode prompt needs --prompt-file" >&2; exit 1; }
 
 # --base must resolve before anything runs: a base that silently resolved to
@@ -109,11 +117,19 @@ LOG="$OUT.stderr.log"
 TIMEOUT_CMD="$(command -v timeout || command -v gtimeout)"
 if [ -z "$TIMEOUT_CMD" ]; then
   printf '%s' '{"verdict":"unverified","reason":"no timeout command"}' > "$OUT"
-  echo "no timeout/gtimeout on PATH (macOS: brew install coreutils) — codex not called" >&2
+  echo "no timeout/gtimeout on PATH (macOS: brew install coreutils) — $ENGINE not called" >&2
   exit 2
 fi
 
 # ── 1. Detect ────────────────────────────────────────────
+if [ "$ENGINE" = "agy" ]; then
+  # A login stored as a file (ssh, servers, some Windows PCs) is only read with this set.
+  [ -s "$HOME/.gemini/antigravity-cli/antigravity-oauth-token-unified" ] && export AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1
+  command -v agy >/dev/null 2>&1 && command -v node >/dev/null 2>&1 || { echo "agy or node not found" >&2; exit 2; }
+  # Ask first: an agy call without a login opens a browser and waits.
+  "$TIMEOUT_CMD" 30 agy login --status </dev/null >/dev/null 2>>"$LOG" || { echo "agy not signed in" >&2; exit 2; }
+  AGY_MODEL="$("$TIMEOUT_CMD" 30 agy models </dev/null 2>>"$LOG" | awk -v e="-$EFFORT" '$1 ~ /^gemini-/ && substr($1, length($1)-length(e)+1) == e { print $1; exit }')"
+else
 # Three-step fallback, same order as docs/rules/codex-integration.md §2.
 CODEX_BIN="${CODEX_BIN:-}"
 if [ -z "$CODEX_BIN" ]; then
@@ -127,12 +143,15 @@ if [ -z "$CODEX_BIN" ]; then
   fi
 fi
 [ -n "$CODEX_BIN" ] && [ -x "$CODEX_BIN" ] || { echo "codex not found" >&2; exit 2; }
+fi
 
 # ── 2. Resolve model ─────────────────────────────────────
 # Rank order from the local cache, never a hardcoded slug — the leaderboard moves
 # and a pinned name silently downgrades the review (codex-integration.md §4 ①).
 MODEL_ARG=()
-if command -v node >/dev/null 2>&1; then
+if [ "$ENGINE" = "agy" ]; then
+  [ -n "$AGY_MODEL" ] && MODEL_ARG=(--model "$AGY_MODEL")
+elif command -v node >/dev/null 2>&1; then
   CODEX_MODEL="$(node -e "
 const p=require('path'),os=require('os');
 try{
@@ -143,7 +162,7 @@ try{
 }catch{}" 2>/dev/null)"
   [ -n "${CODEX_MODEL:-}" ] && MODEL_ARG=(-m "$CODEX_MODEL")
 fi
-[ ${#MODEL_ARG[@]} -eq 0 ] && echo "⚠️ 모델 resolver 실패 — codex config 기본 모델로 진행" >&2
+[ ${#MODEL_ARG[@]} -eq 0 ] && echo "⚠️ 모델 resolver 실패 — $ENGINE 기본 모델로 진행" >&2
 
 # ── 3. Run ───────────────────────────────────────────────
 : > "$OUT"
@@ -204,7 +223,7 @@ if [ "$MODE" = "review" ]; then
   if [ ! -s "$DIFF" ]; then
     printf '%s' '{"verdict":"unverified","reason":"empty diff"}' > "$OUT"
     rm -f "$SCHEMA" "$DIFF"
-    echo "nothing to review — codex not called" >&2
+    echo "nothing to review — $ENGINE not called" >&2
     exit 0
   fi
 
@@ -219,6 +238,24 @@ if [ "$MODE" = "review" ]; then
     cat "$DIFF"
   } > "$PROMPT"
 
+  if [ "$ENGINE" = "agy" ]; then
+    # Same stdin rule as codex below: one stream-json line, never argv.
+    # plan mode + sandbox: agy may read the repo but not write to it or run
+    # commands (checked 2026-12-24 with a prompt that asked for both).
+    REQ="$(mktemp "${TMPDIR:-/tmp}/agy_req_XXXXXX.json")"
+    node -e 'process.stdout.write(JSON.stringify({event:"user",message:{role:"user",content:require("fs").readFileSync(0,"utf8")}})+"\n")' < "$PROMPT" > "$REQ"
+    "$TIMEOUT_CMD" "$TIMEOUT" agy --mode plan --sandbox ${MODEL_ARG[@]+"${MODEL_ARG[@]}"} \
+      --json-schema "$(cat "$SCHEMA")" --input-format stream-json --output-format stream-json \
+      < "$REQ" > "$REQ.out" 2>>"$LOG"
+    rc=$?
+    # Keep only the verdict object. No result event = nothing written = not a vote.
+    node -e '
+let r=null;
+for(const l of require("fs").readFileSync(0,"utf8").split("\n")){ try{ const o=JSON.parse(l); if(o.event==="result") r=o.result; }catch{} }
+if(r&&r.status==="SUCCESS"&&r.structured_output) process.stdout.write(JSON.stringify(r.structured_output));
+else { console.error("agy: "+((r&&r.error)||"no result")); process.exit(1); }' < "$REQ.out" > "$OUT" 2>>"$LOG" || [ $rc -ne 0 ] || rc=1
+    rm -f "$REQ" "$REQ.out"
+  else
   # -o writes only the final message, so $OUT is the {verdict, high_findings}
   # object itself rather than an event stream the caller would have to mine.
   # The prompt goes in on stdin, not argv. A worktree diff plus inlined new files
@@ -234,6 +271,7 @@ if [ "$MODE" = "review" ]; then
     --output-schema "$SCHEMA" --ephemeral -o "$OUT" - < "$PROMPT" \
     >/dev/null 2>>"$LOG"
   rc=$?
+  fi
   rm -f "$SCHEMA" "$DIFF" "$PROMPT"
 else
   "$TIMEOUT_CMD" "$TIMEOUT" "$CODEX_BIN" exec --skip-git-repo-check -s read-only \
@@ -246,8 +284,8 @@ fi
 # caller reports it as "⚠️ 미완 협의" rather than pretending nothing happened.
 if [ $rc -eq 124 ]; then
   [ -s "$OUT" ] || printf '{"verdict":"unverified","reason":"timeout %ss"}' "$TIMEOUT" > "$OUT"
-  echo "codex timed out after ${TIMEOUT}s (partial output kept, stderr: $LOG)" >&2
+  echo "$ENGINE timed out after ${TIMEOUT}s (partial output kept, stderr: $LOG)" >&2
   exit 3
 fi
-[ $rc -ne 0 ] && { echo "codex failed (rc=$rc, stderr: $LOG)" >&2; exit 2; }
+[ $rc -ne 0 ] && { echo "$ENGINE failed (rc=$rc, stderr: $LOG)" >&2; exit 2; }
 exit 0
